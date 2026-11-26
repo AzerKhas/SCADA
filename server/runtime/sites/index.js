@@ -27,7 +27,8 @@ const SITE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/;
 const SITE_URL = /^\/site\/([^/?#]+)(\/.*)?$/;
 const SITE_FILE = 'site.json';
 /** files of a site written by its instance (files.js): /site/<name>/fichiers/accueil.html, site-api.js */
-const FILE_URL = /^\/fichiers\/([a-z0-9-]+\.(?:html|js))(\?.*)?$/;
+// files of the folder of a site: page.html, pages/<page>/<file>.html (only the files listed by the site in pages.json are sent)
+const FILE_URL = /^\/fichiers\/((?:pages\/[a-z0-9-]+\/)?[a-z0-9-]+\.(?:html|js))(\?.*)?$/;
 const PAGES_FILE = 'pages.json';
 const SITES_API = /^\/api\/sites(?:\/([^/?#]+)(?:\/(stop|start|rename|export))?)?\/?(?:\?.*)?$/;
 /** folder of the deleted sites (its name is not a valid site name, so it is not loaded) */
