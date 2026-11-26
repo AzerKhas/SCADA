@@ -77,9 +77,11 @@
                                                [views]="hmi?.views"
                                                [selectedViewId]="currentView?.id"
                                                [navigation]="hmi?.layout?.navigation"
+                                               [startViewId]="hmi?.layout?.start"
                                                (selectPage)="onSelectSitePage($event)"
                                                (addPage)="onAddDoc(true)"
-                                               (toggleMenu)="onToggleSitePageMenu($event)">
+                                               (toggleMenu)="onToggleSitePageMenu($event)"
+                                               (pageAction)="onSitePageAction($event)">
                         </app-editor-sites-list>
                     </div>
                 </mat-expansion-panel>
@@ -101,7 +103,7 @@
                     </mat-expansion-panel-header>
                     <div appResize class="leftbar-panel view-panel" [(height)]="panelsState.panelViewHeight" [style.height.px]="panelsState.panelViewHeight"
                         (changeEnd)="savePanelState()">
-                        <app-editor-views-list [(views)]="hmi.views"
+                        <app-editor-views-list #viewsList [(views)]="hmi.views"
                                                [select]="currentView"
                                                (selected)="onSelectView($event, false)"
                                                (viewPropertyChanged)="onViewPropertyChanged($event)"
