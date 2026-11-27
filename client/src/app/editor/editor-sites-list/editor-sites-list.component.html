@@ -47,7 +47,7 @@
                  [class.leftbar-item-active]="isCurrentPage(site, page)" (click)="onOpenPage(site, page)"
                  [attr.draggable]="site.name === currentSite" (dragstart)="onDragStart($event, page)"
                  (dragover)="$event.preventDefault()" (drop)="onDrop($event, page)">
-                <mat-icon class="leftbar-item-type item-icon-page">{{isHome(page) && site.name === currentSite ? 'home' : page.hasChildren ? 'folder_special' : 'description'}}</mat-icon>
+                <mat-icon class="leftbar-item-type item-icon-page">{{isHome(page) && site.name === currentSite ? 'home' : page.hasChildren ? (page.subMode === 'tabs' ? 'tab' : 'folder_special') : 'description'}}</mat-icon>
                 <span class="site-name" [matTooltip]="getFile(site, page)?.file">{{page.name}}</span>
                 <mat-icon class="page-file" (click)="onPreviewPage(site, page);$event.stopPropagation()"
                           matTooltip="{{'editor.sites-preview' | translate}}">visibility</mat-icon>
@@ -62,6 +62,15 @@
                         <button mat-menu-item *ngIf="page.inMenu" (click)="onAction('up', page)"><mat-icon>arrow_upward</mat-icon>{{'editor.sites-page-up' | translate}}</button>
                         <button mat-menu-item *ngIf="page.inMenu" (click)="onAction('down', page)"><mat-icon>arrow_downward</mat-icon>{{'editor.sites-page-down' | translate}}</button>
                         <button mat-menu-item [matMenuTriggerFor]="menumove"><mat-icon>drive_file_move</mat-icon>{{'editor.sites-page-move' | translate}}</button>
+                        <ng-container *ngIf="page.hasChildren">
+                            <button mat-menu-item (click)="onAction('subMode', page, null, page.subMode === 'tabs' ? 'menu' : 'tabs')">
+                                <mat-icon>{{page.subMode === 'tabs' ? 'menu' : 'tab'}}</mat-icon>
+                                {{(page.subMode === 'tabs' ? 'editor.sites-submode-menu' : 'editor.sites-submode-tabs') | translate}}
+                            </button>
+                            <button mat-menu-item (click)="onAction('combined', page)">
+                                <mat-icon>dashboard</mat-icon>{{'editor.sites-combined' | translate}}
+                            </button>
+                        </ng-container>
                         <button mat-menu-item (click)="onAction('home', page)" [disabled]="isHome(page)">
                             <mat-icon>home</mat-icon>{{'editor.sites-page-home' | translate}}
                         </button>

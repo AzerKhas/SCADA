@@ -7,7 +7,7 @@ import { Subject, Subscription, switchMap, takeUntil } from 'rxjs';
 import { TranslateService } from '@ngx-translate/core';
 
 import { ProjectService, SaveMode } from '../_services/project.service';
-import { Hmi, View, GaugeSettings, SelElement, LayoutSettings, ViewType, ISvgElement, GaugeProperty, DocProfile, NaviItem } from '../_models/hmi';
+import { Hmi, View, GaugeSettings, SelElement, LayoutSettings, ViewType, ISvgElement, GaugeProperty, DocProfile, NaviItem, CardWidgetType } from '../_models/hmi';
 import { WindowRef } from '../_helpers/windowref';
 import { GaugePropertyComponent, GaugeDialogType, GaugePropertyData } from '../gauges/gauge-property/gauge-property.component';
 import { ShapeStyleHelper } from '../gauges/gauge-property/custom-tabs/shape-style.helper';
@@ -1163,6 +1163,16 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
             case 'home':
                 layout.start = view.id;
                 break;
+            case 'subMode':
+                // navigation between the sub-pages in the mode exploitation: sub-menu or tabs
+                if (!found) {
+                    return;
+                }
+                found.item.subMode = event.value === 'tabs' ? 'tabs' : 'menu';
+                break;
+            case 'combined':
+                this.addCombinedView(view, found?.item);
+                return;
             case 'rename':
                 this.renameSitePage(view);
                 return;
@@ -1219,6 +1229,30 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
             }
         }
         this.projectService.setLayout(layout);
+    }
+
+    /**
+     * custom-SCADA: page that shows the page and its sub-pages together (cards of FUXA: one card per page, 2 per row, zoom 50 %;
+     * the cards can be moved and resized in the editor), added as the first sub-page
+     */
+    private addCombinedView(parent: View, item: NaviItem) {
+        const pages = [parent].concat((item?.children || []).map(c => this.hmi.views.find(v => v.id === c.view)).filter(v => v && v.type !== ViewType.cards));
+        let name = `${parent.name} - ${this.translateService.instant('editor.sites-combined-name')}`;
+        for (let i = 2; this.hmi.views.some(v => v.name === name); i++) {
+            name = `${parent.name} - ${this.translateService.instant('editor.sites-combined-name')} ${i}`;
+        }
+        const view = new View(Utils.getShortGUID('v_'), ViewType.cards, name);
+        view.profile = new DocProfile();
+        view.svgcontent = JSON.stringify(pages.map((page, i) => ({
+            x: (i % 2) * 10, y: Math.floor(i / 2) * 8, cols: 10, rows: 8, card: { type: CardWidgetType.view, data: page.name, zoom: 0.5 }
+        })));
+        this.hmi.views.push(view);
+        this.projectService.setView(view, false);
+        if (item) {
+            (item.children = item.children || []).unshift(this.newMenuItem(view));
+            this.projectService.setLayout(this.hmi.layout);
+        }
+        this.onSelectView(view);
     }
 
     /** menu entry of a page: in the first level or in the sub-pages of a page */

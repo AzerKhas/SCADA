@@ -80,8 +80,9 @@ export class SidenavComponent implements AfterContentChecked {
         return item.id ? this.expandedItems.has(item.id) : false;
     }
 
+    /** custom-SCADA: sub-pages shown as tabs above the page (not in the menu) */
     isExpandable(item: NaviItem): boolean {
-        return item.children?.length > 0;
+        return item.children?.length > 0 && item.subMode !== 'tabs';
     }
 
     public setLayout(layout: LayoutSettings) {

@@ -362,7 +362,7 @@ export class EditorSitesListComponent implements OnInit, OnChanges {
             (this.navigation?.items || []).forEach(item => {
                 const view = byId.get(item.view);
                 if (view) {
-                    pages.push({ id: view.id, name: view.name, depth: 0, inMenu: true, parent: null, hasChildren: !!item.children?.some(c => byId.has(c.view)) });
+                    pages.push({ id: view.id, name: view.name, depth: 0, inMenu: true, parent: null, hasChildren: !!item.children?.some(c => byId.has(c.view)), subMode: item.subMode || 'menu' });
                 }
                 (item.children || []).filter(child => byId.has(child.view)).forEach(child => {
                     pages.push({ id: child.view, name: byId.get(child.view).name, depth: view ? 1 : 0, inMenu: true, parent: view ? view.id : null });
@@ -384,8 +384,8 @@ export class EditorSitesListComponent implements OnInit, OnChanges {
         return page.id === this.startViewId;
     }
 
-    onAction(action: SitePageAction['action'], page: SitePage, targetViewId?: string) {
-        this.pageAction.emit({ action, viewId: page.id, targetViewId });
+    onAction(action: SitePageAction['action'], page: SitePage, targetViewId?: string, value?: string) {
+        this.pageAction.emit({ action, viewId: page.id, targetViewId, value });
     }
 
     onDragStart(event: DragEvent, page: SitePage) {
@@ -509,13 +509,17 @@ export interface SitePage {
     inMenu?: boolean;
     parent?: string;
     hasChildren?: boolean;
+    /** navigation between its sub-pages in the mode exploitation */
+    subMode?: 'menu' | 'tabs';
 }
 
 export interface SitePageAction {
-    action: 'addSub' | 'home' | 'rename' | 'delete' | 'up' | 'down' | 'move' | 'drop';
+    action: 'addSub' | 'home' | 'rename' | 'delete' | 'up' | 'down' | 'move' | 'drop' | 'subMode' | 'combined';
     viewId: string;
     /** move: new parent (null: first level of the menu); drop: page before which it is placed */
     targetViewId?: string;
+    /** subMode: 'menu' or 'tabs' */
+    value?: string;
 }
 
 export interface SiteFile {
