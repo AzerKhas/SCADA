@@ -104,6 +104,7 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
     panelsState: PanelsStateType = {
         enabled: false,
         panelSites: true,
+        panelTags: false,
         panelView: true,
         panelViewHeight: 200,
         panelGeneral: true,
@@ -1991,6 +1992,7 @@ export enum EditorModeType {
 interface PanelsStateType {
     enabled?: boolean;
     panelSites?: boolean;
+    panelTags?: boolean;
     panelView?: boolean;
     panelViewHeight?: number;
     panelGeneral?: boolean;

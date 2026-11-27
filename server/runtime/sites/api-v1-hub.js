@@ -63,7 +63,7 @@ function router(manager, settings, logger) {
                 ],
                 configuration: ['GET /api/v1/sites/{site_id}/config', 'GET|PUT /api/v1/sites/{site_id}/config/graphs',
                     'GET|PUT /api/v1/sites/{site_id}/config/history', 'POST /api/v1/sites/{site_id}/config/history/test'],
-                data: ['GET /api/v1/sites/{site_id}/devices', 'GET /api/v1/sites/{site_id}/tags', 'GET /api/v1/sites/{site_id}/tags/{tag}',
+                data: ['GET /api/v1/sites/{site_id}/devices', 'GET /api/v1/sites/{site_id}/tags', 'GET /api/v1/sites/{site_id}/tags/usages?tags=', 'GET /api/v1/sites/{site_id}/tags/{tag}',
                     'GET /api/v1/sites/{site_id}/values', 'GET /api/v1/sites/{site_id}/history'],
                 curves: ['GET /api/v1/sites/{site_id}/curves', 'GET /api/v1/sites/{site_id}/curves/{graph_id}/data'],
                 alarms: ['GET /api/v1/sites/{site_id}/alarms', 'GET /api/v1/sites/{site_id}/alarms/history',
