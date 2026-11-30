@@ -25,6 +25,7 @@
                 <input type="checkbox" [checked]="selected.has(tag.id)" (change)="toggle(tag)">
                 <span class="tags-name" (click)="showUsages([tag.id])" matTooltip="{{tag.device}} · {{tag.address}} · {{tag.type}}">{{tag.name}}</span>
                 <span class="tags-device">{{tag.device}}</span>
+                <mat-icon class="tags-btn tags-edit" (click)="onEditTag(tag)" matTooltip="{{'editor.tags-edit-one' | translate}}">edit</mat-icon>
             </div>
             <div *ngIf="!list.length" class="tags-empty">{{'editor.tags-none' | translate}}</div>
         </div>

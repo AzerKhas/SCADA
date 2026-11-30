@@ -106,9 +106,15 @@ export class EditorTagsPanelComponent {
         }
     }
 
-    /** definition of the tag: page Connections of FUXA (the changes are seen by all the pages) */
-    onEditTag() {
-        this.router.navigate(['/device']);
+    /**
+     * definition of the tag in the page Connections of FUXA (the changes are seen by all the pages):
+     * the tag given, else the only selected tag, else the list of the connections
+     */
+    onEditTag(tag?: PanelTag) {
+        if (!tag && this.selected.size === 1) {
+            tag = this.tags.find(t => this.selected.has(t.id));
+        }
+        this.router.navigate(['/device'], tag ? { queryParams: { device: tag.deviceId, tag: tag.id } } : {});
     }
 
     copySelected() {
