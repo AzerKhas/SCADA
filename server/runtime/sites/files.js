@@ -309,6 +309,31 @@ function fileName(pageName, used) {
 }
 
 /** page with the synoptic (SVG of the editor) and the definition of its objects; page = { file, legacy } */
+/** frames of a combined view: page shown (link to its file), position, size, zoom */
+function cardsTable(view) {
+    let cards = [];
+    try {
+        cards = JSON.parse(view.svgcontent || '[]');
+    } catch (err) {
+        // content not readable
+    }
+    if (!cards.length) {
+        return '<p class="empty">Aucun cadre.</p>';
+    }
+    // built here: the cells contain links (table() escapes its cells)
+    const rows = cards.map((c, i) => {
+        const card = c.card || {};
+        const target = card.type === 'view' ? navFiles.find(f => f.page === card.data) : null;
+        const content = card.type === 'view'
+            ? (target ? `<a href="${esc(target.file)}">${esc(card.data)}</a>` : esc(card.data || '(aucune page)'))
+            : `${esc(card.type || '')} ${esc(card.data || '')}`;
+        return `<tr><td>${i + 1}</td><td>${content}</td><td>${esc(c.x)}, ${esc(c.y)}</td><td>${esc(c.cols)} × ${esc(c.rows)}</td><td>${esc(card.zoom || 1)}</td></tr>`;
+    });
+    return `<table><thead><tr><th>Cadre</th><th>Page</th><th>Position (colonne, ligne)</th><th>Taille (colonnes × lignes)</th><th>Zoom</th></tr></thead><tbody>
+${rows.join('')}
+</tbody></table>`;
+}
+
 function pageHtml(view, project, page) {
     const file = page.file;
     const profile = view.profile || {};
@@ -318,6 +343,19 @@ function pageHtml(view, project, page) {
     const live = view.id === CURVES_VIEW ? curvesLive() : view.id === HISTORY_VIEW ? historyLive() : view.id === ALARMS_VIEW ? alarmsLive() : '';
     // the page that shows this file in a frame: only the live part
     const own = showsFile(view, page.legacy) || showsFile(view, file);
+    // page "cards" (combined view): its content is the list of the pages shown in its frames, not a drawing
+    if (view.type === 'cards') {
+        return document(`${view.name} - ${siteName}`, `${navBar(file)}
+<header>
+  <h1>${esc(view.name)} <small>${esc(siteName)}</small></h1>
+  <p class="info">Vue combinée : plusieurs pages affichées ensemble dans des cadres. Affichage en direct : <a href="${liveUrl}">${esc(liveUrl)}</a></p>
+</header>
+<section>
+  <h2>Pages affichées</h2>
+  ${cardsTable(view)}
+</section>
+${jsonBlock('fuxa-view', view)}`);
+    }
     return document(`${view.name} - ${siteName}`, `${navBar(file)}
 <header>
   <h1>${esc(view.name)} <small>${esc(siteName)}</small></h1>
