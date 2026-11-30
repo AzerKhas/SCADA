@@ -107,13 +107,10 @@ export class EditorTagsPanelComponent {
     }
 
     /**
-     * definition of the tag in the page Connections of FUXA (the changes are seen by all the pages):
-     * the tag given, else the only selected tag, else the list of the connections
+     * definition of the tag in the page Connections of FUXA (the changes are seen by all the pages);
+     * without tag: the page Connections only
      */
     onEditTag(tag?: PanelTag) {
-        if (!tag && this.selected.size === 1) {
-            tag = this.tags.find(t => this.selected.has(t.id));
-        }
         this.router.navigate(['/device'], tag ? { queryParams: { device: tag.deviceId, tag: tag.id } } : {});
     }
 

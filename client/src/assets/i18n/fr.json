@@ -594,7 +594,7 @@
     "editor.tags-all-categories": "Toutes les catégories",
     "editor.tags-usages-selected": "Où sont utilisés les {{count}} tag(s) sélectionnés",
     "editor.tags-copy": "Copier les noms des tags sélectionnés",
-    "editor.tags-edit": "Modifier le tag sélectionné (ou les connexions) : la modification s’applique à toutes les pages",
+    "editor.tags-edit": "Ouvrir la page Connexions (toutes les connexions et leurs tags)",
     "editor.tags-edit-one": "Modifier ce tag (connexion)",
     "editor.tags-none": "Aucun tag.",
     "editor.tags-usages-error": "Utilisations indisponibles (API du site).",
