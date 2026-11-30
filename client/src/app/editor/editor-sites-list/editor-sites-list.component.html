@@ -84,7 +84,7 @@
                     </mat-menu>
                     <mat-menu #menumove="matMenu" class="leftbar-item-menu">
                         <button mat-menu-item (click)="onAction('move', page, null)" [disabled]="page.inMenu && page.depth === 0">{{'editor.sites-page-move-top' | translate}}</button>
-                        <button mat-menu-item *ngFor="let parent of getParents(site, page)" (click)="onAction('move', page, parent.id)"
+                        <button mat-menu-item *ngFor="let parent of getParents(site, page); trackBy: trackPage" (click)="onAction('move', page, parent.id)"
                                 [disabled]="page.hasChildren || page.parent === parent.id">
                             {{'editor.sites-page-move-under' | translate: { page: parent.name } }}
                         </button>
