@@ -17,9 +17,6 @@ const TEMPLATE = ['templates', 'site-pilote', 'site-pilote.fuxap'];
 function create(name, appDir, model) {
     const file = path.resolve(appDir, '..', ...TEMPLATE);
     const project = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (model === 'vide') {
-        return blank(project, name);
-    }
     const views = project.hmi.views;
     const safeName = escapeXml(name);
     views.forEach(view => {
@@ -49,40 +46,38 @@ function create(name, appDir, model) {
         alarmsMenuItem()
     ];
     project.hmi.layout.start = 'v_site_accueil';
-    return project;
+    return model === 'vide' ? blank(project) : project;
 }
 
 /**
- * site "vide": a white page Accueil without objects (to draw a new synoptic), and the pages Configuration
- * and Alarmes of the site; no tag, no chart (the FUXA Server connection of the template is kept, empty)
+ * site "vide": the pages of the site pilote on a white background, the page Accueil without objects
+ * (to draw a new synoptic), no tag: the chart of Courbes without curves, the table of Historiques with the date only
  */
-function blank(project, name) {
-    const model = project.hmi.views.find(view => view.id === 'v_site_accueil') || project.hmi.views[0];
-    const profile = Object.assign({}, model.profile, { bkcolor: '#ffffffff' });
-    const accueil = {
-        id: 'v_site_accueil',
-        name: 'Accueil',
-        type: model.type || 'svg',
-        profile,
-        items: {},
-        variables: {},
-        svgcontent: `<svg width="${profile.width || 1280}" height="${profile.height || 720}" xmlns="http://www.w3.org/2000/svg" xmlns:svg="http://www.w3.org/2000/svg">
+function blank(project) {
+    project.hmi.views.forEach(view => {
+        view.profile = Object.assign({}, view.profile, { bkcolor: '#ffffffff' });
+        if (view.id === 'v_site_accueil') {
+            view.items = {};
+            view.variables = {};
+            view.svgcontent = `<svg width="${view.profile.width || 1280}" height="${view.profile.height || 720}" xmlns="http://www.w3.org/2000/svg" xmlns:svg="http://www.w3.org/2000/svg">
  <g>
   <title>Layer 1</title>
  </g>
-</svg>`
-    };
-    project.hmi.views = [accueil, configurationView(name, accueil), alarmsView(name, accueil)];
-    project.hmi.layout.navigation.items = [
-        menuItem('n_accueil', 'Accueil', 'v_site_accueil', 'home'),
-        menuItem('n_configuration', 'Configuration', CONFIGURATION_VIEW, 'settings'),
-        alarmsMenuItem()
-    ];
-    project.hmi.layout.start = 'v_site_accueil';
+</svg>`;
+        }
+        Object.values(view.items || {}).forEach(item => {
+            const options = item.property && item.property.options;
+            if (options && Array.isArray(options.columns)) {
+                options.columns = options.columns.filter(column => !column.variableId);
+            }
+        });
+    });
     Object.values(project.devices || {}).forEach(device => {
         device.tags = {};
     });
-    project.charts = [];
+    (project.charts || []).forEach(chart => {
+        chart.lines = [];
+    });
     return project;
 }
 
