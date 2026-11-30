@@ -562,6 +562,8 @@
     "editor.sites-creating": "Création du site...",
     "editor.sites-load-error": "Impossible de lire la liste des sites",
     "editor.sites-new-title": "Nouveau site",
+    "editor.sites-new-pilote": "Site pilote (modèle complet)",
+    "editor.sites-new-vide": "Site vide (page blanche)",
     "editor.sites-new-name": "Nom du site (lettres, chiffres, - et _, sans espace)",
     "editor.sites-new-exists": "Un site porte déjà ce nom",
     "editor.sites-created": "Site {{name}} créé",

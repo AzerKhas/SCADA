@@ -5,7 +5,7 @@
  * GET    /api/v1/alarms[/history|/stats]      alarms of all the sites (?site= to choose)
  * *      /api/v1/notifications              Telegram notifications of the alarms (administrators)
  * GET    /api/v1/sites                        sites (state, address, pages, files)
- * POST   /api/v1/sites                        create a site { site_id }
+ * POST   /api/v1/sites                        create a site { site_id, modele: 'pilote' (default) | 'vide' }
  * GET    /api/v1/sites/:site_id               one site
  * PUT    /api/v1/sites/:site_id               rename a site { site_id: new name }
  * DELETE /api/v1/sites/:site_id               delete a site (moved to sites/_supprimes)
@@ -203,7 +203,7 @@ function router(manager, settings, logger) {
         if (typeof id !== 'string' || !id.trim()) {
             throw badRequest('Champ site_id manquant : nom du nouveau site.', { field: 'site_id' });
         }
-        const site = await manager.create(id);
+        const site = await manager.create(id, input.modele);
         send(res, siteData(manager.info(site)), null, 201);
     }));
 

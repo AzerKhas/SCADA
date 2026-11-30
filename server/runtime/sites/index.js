@@ -176,7 +176,7 @@ function apiSites(req, res, name, action) {
         } else if (req.method === 'POST' && req.query && req.query.import !== undefined) {
             importSite(req, String(req.query.import)).then(site => res.json(siteInfo(site))).catch(fail);
         } else if (req.method === 'POST') {
-            readBody(req).then(body => createSite(body && body.name)).then(site => {
+            readBody(req).then(body => createSite(body && body.name, body && body.modele)).then(site => {
                 res.json(siteInfo(site));
             }).catch(err => {
                 res.status(err.status || 500).json({ error: err.code || 'sites_error', message: err.message || err.toString() });
@@ -246,7 +246,7 @@ function getPages(site) {
     });
 }
 
-async function createSite(name) {
+async function createSite(name, modele) {
     name = validateNewName(name);
     const dir = path.join(sitesDir, name);
     fs.mkdirSync(dir, { recursive: true });
@@ -255,7 +255,7 @@ async function createSite(name) {
     sites[name] = site;
     start(site);
     await waitRunning(site);
-    await requestSite(site, 'POST', '/api/project', siteTemplate.create(name, settings.appDir));
+    await requestSite(site, 'POST', '/api/project', siteTemplate.create(name, settings.appDir, modele));
     logger.info(`sites: '${name}' created on port ${site.port}`);
     return site;
 }

@@ -231,7 +231,7 @@ export class EditorSitesListComponent implements OnInit, OnChanges {
         return `${site.url}home?viewName=${encodeURIComponent(page.name)}`;
     }
 
-    onAddSite() {
+    onAddSite(modele: 'pilote' | 'vide' = 'pilote') {
         const dialogRef = this.dialog.open(EditNameComponent, {
             disableClose: true,
             position: { top: '60px' },
@@ -246,7 +246,7 @@ export class EditorSitesListComponent implements OnInit, OnChanges {
         });
         dialogRef.afterClosed().subscribe(result => {
             if (result?.name) {
-                this.createSite(result.name.trim());
+                this.createSite(result.name.trim(), modele);
             }
         });
     }
@@ -335,9 +335,9 @@ export class EditorSitesListComponent implements OnInit, OnChanges {
         });
     }
 
-    private createSite(name: string) {
+    private createSite(name: string, modele: string) {
         this.creating = true;
-        this.http.post<SiteInfo>(`${EndPointApi.getURL()}/api/sites`, { name }).subscribe({
+        this.http.post<SiteInfo>(`${EndPointApi.getURL()}/api/sites`, { name, modele }).subscribe({
             next: site => {
                 this.creating = false;
                 this.expanded[site.name] = true;

@@ -60,8 +60,16 @@
                             <span>{{'editor.sites' | translate}}</span>
                         </mat-panel-title>
                         <mat-icon aria-label="Add" matTooltip="{{'editor.sites-add' | translate}}" *ngIf="panelsState.panelSites" class="leftbar-edit-btn"
-                            (click)="sitesList.onAddSite();$event.stopPropagation()">create_new_folder
+                            [matMenuTriggerFor]="newSiteMenu" (click)="$event.stopPropagation()">create_new_folder
                         </mat-icon>
+                        <mat-menu #newSiteMenu="matMenu">
+                            <button mat-menu-item (click)="sitesList.onAddSite('pilote')">
+                                <mat-icon>dashboard</mat-icon>{{'editor.sites-new-pilote' | translate}}
+                            </button>
+                            <button mat-menu-item (click)="sitesList.onAddSite('vide')">
+                                <mat-icon>crop_square</mat-icon>{{'editor.sites-new-vide' | translate}}
+                            </button>
+                        </mat-menu>
                         <mat-icon aria-label="Import" matTooltip="{{'editor.sites-import' | translate}}" *ngIf="panelsState.panelSites" class="leftbar-edit-btn"
                             (click)="sitesList.onImportSite();$event.stopPropagation()">drive_folder_upload
                         </mat-icon>
