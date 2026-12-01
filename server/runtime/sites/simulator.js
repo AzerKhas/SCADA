@@ -55,7 +55,8 @@ const TYPES = {
     },
     reservoir: {
         label: 'Réservoir',
-        params: { surface: 25, hauteur: 5, niveauInitial: 2.5, consommation: 60, seuilBas: 1, seuilHaut: 4.5 },
+        // capteurEntree / capteurSortie: flow sensors of the list (l/s) filling / emptying the tank instead of the pumps / the consumption
+        params: { surface: 25, hauteur: 5, niveauInitial: 2.5, consommation: 60, seuilBas: 1, seuilHaut: 4.5, capteurEntree: '', capteurSortie: '' },
         vars: {
             Niveau: { type: 'Double', unit: 'm', text: 'niveau' },
             Volume: { type: 'Double', unit: 'm³', text: 'volume' },
@@ -183,6 +184,11 @@ function cleanEquipments(list) {
         if (e.params.reservoir && !result.some(r => r.type === 'reservoir' && r.id === e.params.reservoir)) {
             throw httpError(400, 'invalid_request', `${e.id} : réservoir inconnu (${e.params.reservoir}).`, { field: 'reservoir' });
         }
+        ['capteurEntree', 'capteurSortie'].forEach(k => {
+            if (e.type === 'reservoir' && e.params[k] && !result.some(r => r.type === 'capteur' && r.id === e.params[k])) {
+                throw httpError(400, 'invalid_request', `${e.id} : capteur de débit inconnu (${e.params[k]}).`, { field: k });
+            }
+        });
         if (e.type === 'compteur' && !result.some(r => r.type === 'capteur' && r.id === e.params.capteur)) {
             throw httpError(400, 'invalid_request', `${e.id} : capteur de débit inconnu (${e.params.capteur}).`, { field: 'capteur' });
         }
@@ -335,13 +341,15 @@ function step(dt) {
     // tanks: volume += (inflow - outflow) * dt
     config.equipments.filter(e => e.type === 'reservoir').forEach(e => {
         const s = state[e.id], p = e.params;
-        const inflow = config.equipments.filter(x => x.type === 'pompe' && x.params.reservoir === e.id).reduce((sum, x) => sum + state[x.id].Debit, 0);
+        // l/s of a flow sensor -> m³/h
+        const sensorFlow = id => id && state[id] ? Math.max(Number(state[id].Valeur) || 0, 0) * 3.6 : 0;
+        const inflow = config.equipments.filter(x => x.type === 'pompe' && x.params.reservoir === e.id).reduce((sum, x) => sum + state[x.id].Debit, 0) + sensorFlow(p.capteurEntree);
         const valves = config.equipments.filter(x => x.type === 'vanne' && x.params.reservoir === e.id);
         const opening = valves.length ? valves.reduce((sum, x) => sum + state[x.id].Ouverture, 0) / valves.length / 100 : 1;
         // consumption with a day profile (more at 7 h and 19 h) and some noise
         const hour = new Date(now).getHours() + new Date(now).getMinutes() / 60;
         const profile = 0.7 + 0.3 * Math.cos((hour - 7) / 24 * 2 * Math.PI) + 0.2 * Math.cos((hour - 19) / 12 * 2 * Math.PI);
-        let outflow = s.Volume > 0 ? p.consommation * profile * opening * (1 + noise(0.05)) : 0;
+        let outflow = s.Volume > 0 ? (p.capteurSortie ? sensorFlow(p.capteurSortie) : p.consommation * profile * opening * (1 + noise(0.05))) : 0;
         if (hasFault(e.id, 'fuite')) {
             outflow += 40;
         }
