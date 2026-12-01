@@ -43,7 +43,7 @@ const TYPES = {
     },
     vanne: {
         label: 'Vanne',
-        params: { reservoir: '', vitesse: 10 },
+        params: { reservoir: '', vitesse: 10, ouvertureInitiale: 50 },
         vars: {
             Consigne_Ouverture: { type: 'Double', write: true, unit: '%', text: 'consigne d’ouverture' },
             Ouverture: { type: 'Double', unit: '%', text: 'position réelle' },
@@ -74,6 +74,15 @@ const TYPES = {
             Defaut: { type: 'Boolean', text: 'défaut capteur' }
         },
         faults: { bloque: 'Mesure figée', hors_plage: 'Mesure hors plage', defaut: 'Défaut capteur' }
+    },
+    // totalizer of a flow sensor of the list: Total += Valeur of the sensor x dt (s) x facteur (l/s -> m³: 0.001)
+    compteur: {
+        label: 'Compteur (débit totalisé)',
+        params: { capteur: '', initial: 0, facteur: 0.001 },
+        vars: {
+            Total: { type: 'Double', unit: 'm³', text: 'volume totalisé' }
+        },
+        faults: { bloque: 'Compteur figé' }
     }
 };
 
@@ -169,10 +178,13 @@ function cleanEquipments(list) {
         });
         return { id, type: e.type, name: String(e.name || id).trim().slice(0, 60) || id, params };
     });
-    // a pump or a valve linked to a tank of the list
+    // a pump or a valve linked to a tank of the list, a counter to a sensor of the list
     result.forEach(e => {
         if (e.params.reservoir && !result.some(r => r.type === 'reservoir' && r.id === e.params.reservoir)) {
             throw httpError(400, 'invalid_request', `${e.id} : réservoir inconnu (${e.params.reservoir}).`, { field: 'reservoir' });
+        }
+        if (e.type === 'compteur' && !result.some(r => r.type === 'capteur' && r.id === e.params.capteur)) {
+            throw httpError(400, 'invalid_request', `${e.id} : capteur de débit inconnu (${e.params.capteur}).`, { field: 'capteur' });
         }
     });
     return result;
@@ -257,12 +269,16 @@ function initialState(e) {
         return { Marche: false, Mode_Auto: true, Etat_Marche: false, Defaut: false, Debit: 0, Pression: 0, Puissance: 0, Energie: 0, Heures: 0 };
     }
     if (e.type === 'vanne') {
-        return { Consigne_Ouverture: 50, Ouverture: 50, Ouverte: false, Fermee: false, Defaut: false };
+        const opening = Math.min(Math.max(Number(e.params.ouvertureInitiale), 0), 100);
+        return { Consigne_Ouverture: opening, Ouverture: opening, Ouverte: false, Fermee: false, Defaut: false };
     }
     if (e.type === 'reservoir') {
         const surface = Math.max(e.params.surface, 0.1);
         const niveau = Math.min(Math.max(e.params.niveauInitial, 0), e.params.hauteur);
         return { Niveau: niveau, Volume: niveau * surface, Debit_Entree: 0, Debit_Sortie: 0, Niveau_Bas: false, Niveau_Haut: false };
+    }
+    if (e.type === 'compteur') {
+        return { Total: e.params.initial };
     }
     return { Valeur: e.params.valeur, Defaut: false };
 }
@@ -351,6 +367,13 @@ function step(dt) {
         }
         const v = p.valeur + p.amplitude * Math.sin(2 * Math.PI * (now / 1000) / Math.max(p.periode, 1)) + noise(p.bruit);
         s.Valeur = round(Math.min(Math.max(v, p.min), p.max), 3);
+    });
+    // counters: volume of their flow sensor
+    config.equipments.filter(e => e.type === 'compteur').forEach(e => {
+        const s = state[e.id], sensor = state[e.params.capteur];
+        if (sensor && !hasFault(e.id, 'bloque')) {
+            s.Total = round(s.Total + Math.max(Number(sensor.Valeur) || 0, 0) * dt * e.params.facteur, 3);
+        }
     });
 }
 
