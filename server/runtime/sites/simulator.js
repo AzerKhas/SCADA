@@ -27,7 +27,7 @@ const MAX_EQUIPMENTS = 50;
 const TYPES = {
     pompe: {
         label: 'Pompe',
-        params: { debitNominal: 120, pressionNominale: 4.5, puissance: 15, reservoir: '', niveauMarche: 1.5, niveauArret: 4 },
+        params: { debitNominal: 120, pressionNominale: 4.5, puissance: 15, reservoir: '', niveauMarche: 1.5, niveauArret: 4, marcheInitiale: 0 },
         vars: {
             Marche: { type: 'Boolean', write: true, text: 'commande marche (1) / arrêt (0)' },
             Mode_Auto: { type: 'Boolean', write: true, text: 'mode automatique (marche / arrêt selon le niveau du réservoir)' },
@@ -272,7 +272,7 @@ async function setDeviceEnabled(enabled) {
 
 function initialState(e) {
     if (e.type === 'pompe') {
-        return { Marche: false, Mode_Auto: true, Etat_Marche: false, Defaut: false, Debit: 0, Pression: 0, Puissance: 0, Energie: 0, Heures: 0 };
+        return { Marche: !!e.params.marcheInitiale, Mode_Auto: true, Etat_Marche: false, Defaut: false, Debit: 0, Pression: 0, Puissance: 0, Energie: 0, Heures: 0 };
     }
     if (e.type === 'vanne') {
         const opening = Math.min(Math.max(Number(e.params.ouvertureInitiale), 0), 100);
