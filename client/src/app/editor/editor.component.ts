@@ -1864,6 +1864,16 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
                     } else if (this.resourcesService.isVideo(this.imagefile)) {
                         this.setModeParam = this.imagefile;
                         self.setMode('own_ctrl-video');
+                    } else {
+                        // custom-SCADA: PNG, JPG, GIF of the library embedded in the page (transparency kept)
+                        fetch(this.imagefile).then(r => r.blob()).then(blob => {
+                            this.getBase64Image(blob, imgdata => {
+                                if (self.winRef.nativeWindow.svgEditor.setUrlImageToAdd) {
+                                    self.winRef.nativeWindow.svgEditor.setUrlImageToAdd(imgdata);
+                                }
+                                self.setMode('image');
+                            });
+                        });
                     }
                     // } else {
                     //     this.getBase64Image(result, function (imgdata) {
