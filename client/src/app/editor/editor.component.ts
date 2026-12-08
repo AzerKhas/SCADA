@@ -1856,6 +1856,15 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
                     let self = this;
                     if (this.imagefile.split('.').pop().toLowerCase() === 'svg') {
                         fetch(this.imagefile).then(r => r.text()).then(text => {
+                            // custom-SCADA: an animated SVG (SMIL <animate>) is added as an image: the editor removes <animate>
+                            // from an SVG put in the page, the browser plays it inside an image
+                            if (/<animate/.test(text)) {
+                                if (self.winRef.nativeWindow.svgEditor.setUrlImageToAdd) {
+                                    self.winRef.nativeWindow.svgEditor.setUrlImageToAdd('data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(text))));
+                                }
+                                self.setMode('image');
+                                return;
+                            }
                             if (self.winRef.nativeWindow.svgEditor.setSvgImageToAdd) {
                                 self.winRef.nativeWindow.svgEditor.setSvgImageToAdd(text);
                             }
