@@ -939,14 +939,16 @@ function jsonBlock(id, value) {
 /**
  * navigation bar of the files of the site: back, mode exploitation (supervision) / mode édition (editor), pages of the
  * folder (in the order of the menu, written again at each save: new pages are added), and a list to go to another site
- * (on the last page seen in that site, kept in the browser for each site)
+ * (on the last page seen in that site, kept in the browser for each site);
+ * back: previous page of the tab when it is a page of FUXA, else (or when going back left the page unchanged)
+ * the operation page of the site
  */
 function navBar(current) {
     const base = `/site/${encodeURIComponent(siteName)}`;
     const link = (href, text, active, title) => `<a href="${href}"${active ? ' class="active"' : ''}${title ? ` title="${esc(title)}"` : ''}>${esc(text)}</a>`;
     const pages = navFiles.map(f => link(f.file, f.page, f.file === current)).join('');
     return `<nav class="sitenav" id="sitenav" data-site="${esc(siteName)}" data-file="${esc(current)}">
-  <a href="${base}/home" class="back" onclick="if (history.length > 1 && document.referrer) { history.back(); return false; }">&#8592; Retour</a>
+  <a href="${base}/home" class="back" onclick="if (history.length > 1 &amp;&amp; document.referrer.indexOf(location.origin + '/') === 0) { var u = location.href; history.back(); setTimeout(function () { if (location.href === u) { location.href = this.href; } }.bind(this), 600); return false; }">&#8592; Retour</a>
   ${link(`${base}/home`, '▶ Exploitation', false, 'Mode exploitation : supervision du site (dernière page consultée)')}
   <span class="sep"></span>${pages}${link('commandes.html', 'Commandes', current === 'commandes.html')}${link('diagnostic.html', 'Diagnostic', current === 'diagnostic.html')}${link('simulateur.html', 'Simulateur', current === 'simulateur.html')}${link('versions.html', 'Versions', current === 'versions.html')}${link('api.html', 'API', current === 'api.html')}
   <span class="sep"></span>${link(`${base}/editor`, '✎ Édition', false, 'Mode édition : éditeur FUXA du site')}
