@@ -1,5 +1,5 @@
 ﻿/* eslint-disable @angular-eslint/component-class-suffix */
-import { Component, Inject, OnInit, OnDestroy, AfterViewInit, ViewChild, ViewContainerRef, ComponentFactoryResolver, ElementRef } from '@angular/core';
+import { Component, Inject, OnInit, OnDestroy, AfterViewInit, ViewChild, ViewContainerRef, ComponentFactoryResolver, ElementRef, HostListener } from '@angular/core';
 import { ChangeDetectorRef } from '@angular/core';
 import { MatDialog as MatDialog, MatDialogRef as MatDialogRef, MAT_DIALOG_DATA as MAT_DIALOG_DATA} from '@angular/material/dialog';
 import { MatDrawer } from '@angular/material/sidenav';
@@ -7,9 +7,10 @@ import { Subject, Subscription, switchMap, takeUntil } from 'rxjs';
 import { TranslateService } from '@ngx-translate/core';
 
 import { ProjectService, SaveMode } from '../_services/project.service';
-import { Hmi, View, GaugeSettings, SelElement, LayoutSettings, ViewType, ISvgElement, GaugeProperty, DocProfile } from '../_models/hmi';
+import { Hmi, View, GaugeSettings, SelElement, LayoutSettings, ViewType, ISvgElement, GaugeProperty, DocProfile, NaviItem, CardWidgetType } from '../_models/hmi';
 import { WindowRef } from '../_helpers/windowref';
 import { GaugePropertyComponent, GaugeDialogType, GaugePropertyData } from '../gauges/gauge-property/gauge-property.component';
+import { ShapeStyleHelper } from '../gauges/gauge-property/custom-tabs/shape-style.helper';
 
 import { GaugesManager } from '../gauges/gauges.component';
 import { GaugeBaseComponent } from '../gauges/gauge-base/gauge-base.component';
@@ -43,6 +44,10 @@ import { ResourcesService } from '../_services/resources.service';
 import { InputPropertyComponent } from '../gauges/controls/html-input/input-property/input-property.component';
 import { SettingsService } from '../_services/settings.service';
 import { OnboardingWizardComponent } from './onboarding-wizard/onboarding-wizard.component';
+import { ToastrService } from 'ngx-toastr';
+import { EditNameComponent, EditNameData } from '../gui-helpers/edit-name/edit-name.component';
+import { EditorViewsListComponent } from './editor-views-list/editor-views-list.component';
+import { SitePageAction } from './editor-sites-list/editor-sites-list.component';
 
 declare var Gauge: any;
 
@@ -69,6 +74,7 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
     @ViewChild('svgSelectorPanel', {static: false}) svgSelectorPanel: MatDrawer;
     @ViewChild('svgpreview', {static: false}) svgPreview: ElementRef;
     @ViewChild('mapsView', {static: false}) mapsView: MapsViewComponent;
+    @ViewChild('viewsList', {static: false}) viewsList: EditorViewsListComponent;
 
     svgElementSelected: ISvgElement = null;
     svgElements: ISvgElement[] = [];
@@ -97,6 +103,8 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
     selectedElement: SelElement = new SelElement();
     panelsState: PanelsStateType = {
         enabled: false,
+        panelSites: true,
+        panelTags: false,
         panelView: true,
         panelViewHeight: 200,
         panelGeneral: true,
@@ -124,6 +132,7 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
     private removedGaugeSettings: { [id: string]: GaugeSettings } = {};
 
     private subscriptionSave: Subscription;
+    private autoSaveTimer: any;
     private subscriptionLoad: Subscription;
     private destroy$ = new Subject<void>();
     private onboardingWizardHandled = false;
@@ -139,7 +148,8 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
         private resolver: ComponentFactoryResolver,
         private resourcesService: ResourcesService,
         private libWidgetsService: LibWidgetsService,
-        private settingsService: SettingsService) {
+        private settingsService: SettingsService,
+        private toastr: ToastrService) {
     }
 
     //#region Implemented onInit / onAfterInit event
@@ -201,6 +211,12 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
             console.error('Error loadHMI');
         });
         this.changeDetector.detectChanges();
+        // custom-SCADA: automatic save of the drawing every 30 s (no loss if the editor is closed by accident)
+        this.autoSaveTimer = setInterval(() => {
+            if (this.hasUnsavedChanges()) {
+                this.onSaveProject();
+            }
+        }, 30000);
     }
 
     ngOnDestroy() {
@@ -214,6 +230,7 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
         } catch (e) {
             console.error(e);
         }
+        clearInterval(this.autoSaveTimer);
         this.onSaveProject();
         this.destroy$.next(null);
         this.destroy$.complete();
@@ -389,6 +406,26 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
      */
     private removeView(view: View) {
         this.projectService.removeView(view);
+    }
+
+    /** custom-SCADA: drawing of the current page changed and not yet saved (saved when the page changes or with Save) */
+    private hasUnsavedChanges(): boolean {
+        try {
+            return !!this.currentView && this.currentView.type !== ViewType.cards && this.currentView.type !== ViewType.maps &&
+                !!this.winRef.nativeWindow.svgEditor && this.getContent() !== this.currentView.svgcontent;
+        } catch (err) {
+            return false;
+        }
+    }
+
+    /** custom-SCADA: closing of the tab with changes not saved: they are saved and the browser asks a confirmation */
+    @HostListener('window:beforeunload', ['$event'])
+    onBeforeUnload(event: BeforeUnloadEvent) {
+        if (this.hasUnsavedChanges()) {
+            this.onSaveProject();
+            event.preventDefault();
+            event.returnValue = '';
+        }
     }
 
     private getContent() {
@@ -1067,7 +1104,11 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
     //#endregion
 
     //#region View Events (Add/Rename/Delete/...)
-    onAddDoc() {
+    /**
+     * @param addToMenu custom-SCADA: new page of a site, also added to the menu of the site
+     * @param parentViewId custom-SCADA: the new page is a sub-page of this page
+     */
+    onAddDoc(addToMenu = false, parentViewId?: string) {
         let dialogRef = this.dialog.open(ViewPropertyComponent, {
             position: { top: '60px' },
             data: <ViewPropertyType & { newView: boolean}> {
@@ -1086,8 +1127,210 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
                 this.hmi.views.push(view);
                 this.onSelectView(view);
                 this.saveView(this.currentView);
+                if (addToMenu) {
+                    this.setViewInMenu(view, true, parentViewId);
+                }
             }
         });
+    }
+
+    /** custom-SCADA: add or remove the page of the site in its menu (panel "Sites") */
+    onToggleSitePageMenu(viewId: string) {
+        const view = this.hmi?.views?.find(v => v.id === viewId);
+        if (view) {
+            this.setViewInMenu(view, !this.findMenuItem(view.id));
+        }
+    }
+
+    /**
+     * custom-SCADA: tree of the pages of the site (panel "Sites") = its menu: pages and sub-pages (one level, like the menu of FUXA);
+     * a page out of the menu is kept for the configuration only (not shown in the mode exploitation)
+     */
+    onSitePageAction(event: SitePageAction) {
+        const view = this.hmi?.views?.find(v => v.id === event.viewId);
+        const layout = this.hmi?.layout;
+        if (!view || !layout?.navigation) {
+            return;
+        }
+        const found = this.findMenuItem(view.id);
+        switch (event.action) {
+            case 'addSub':
+                if (!found) {
+                    this.setViewInMenu(view, true);
+                }
+                this.onAddDoc(true, view.id);
+                return;
+            case 'home':
+                layout.start = view.id;
+                break;
+            case 'subMode':
+                // navigation between the sub-pages in the mode exploitation: sub-menu or tabs
+                if (!found) {
+                    return;
+                }
+                found.item.subMode = event.value === 'tabs' ? 'tabs' : 'menu';
+                break;
+            case 'combined':
+                this.addCombinedView(view, found?.item);
+                return;
+            case 'rename':
+                this.renameSitePage(view);
+                return;
+            case 'delete':
+                this.viewsList.onDeleteView(view);
+                return;
+            case 'up':
+            case 'down': {
+                if (!found) {
+                    return;
+                }
+                const index = found.list.indexOf(found.item);
+                const other = index + (event.action === 'up' ? -1 : 1);
+                if (other < 0 || other >= found.list.length || found.list[other].view?.startsWith('[')) {
+                    return;
+                }
+                found.list.splice(index, 1);
+                found.list.splice(other, 0, found.item);
+                break;
+            }
+            case 'move': {
+                // target: page that becomes the parent, null for the first level of the menu
+                const item = found ? found.item : this.newMenuItem(view);
+                const parent = event.targetViewId ? this.findMenuItem(event.targetViewId) : null;
+                if (event.targetViewId && (!parent || parent.list !== layout.navigation.items || event.targetViewId === view.id || item.children?.length)) {
+                    this.toastr.warning(this.translateService.instant('editor.sites-move-not-allowed'));
+                    return;
+                }
+                if (found) {
+                    found.list.splice(found.list.indexOf(found.item), 1);
+                }
+                if (parent) {
+                    (parent.item.children = parent.item.children || []).push(item);
+                } else {
+                    this.insertMenuItem(layout.navigation.items, item);
+                }
+                break;
+            }
+            case 'drop': {
+                // dragged on another page: placed before it, at its level
+                const target = this.findMenuItem(event.targetViewId);
+                const item = found ? found.item : this.newMenuItem(view);
+                if (!target || target.item === item || (item.children?.length && target.list !== layout.navigation.items)) {
+                    if (target && target.item !== item) {
+                        this.toastr.warning(this.translateService.instant('editor.sites-move-not-allowed'));
+                    }
+                    return;
+                }
+                if (found) {
+                    found.list.splice(found.list.indexOf(found.item), 1);
+                }
+                target.list.splice(target.list.indexOf(target.item), 0, item);
+                break;
+            }
+        }
+        this.projectService.setLayout(layout);
+    }
+
+    /**
+     * custom-SCADA: page that shows the page and its sub-pages together (cards of FUXA: one card per page, 2 per row, zoom 50 %;
+     * the cards can be moved and resized in the editor), added as the first sub-page
+     */
+    private addCombinedView(parent: View, item: NaviItem) {
+        const pages = [parent].concat((item?.children || []).map(c => this.hmi.views.find(v => v.id === c.view)).filter(v => v && v.type !== ViewType.cards));
+        let name = `${parent.name} - ${this.translateService.instant('editor.sites-combined-name')}`;
+        for (let i = 2; this.hmi.views.some(v => v.name === name); i++) {
+            name = `${parent.name} - ${this.translateService.instant('editor.sites-combined-name')} ${i}`;
+        }
+        const view = new View(Utils.getShortGUID('v_'), ViewType.cards, name);
+        view.profile = new DocProfile();
+        view.svgcontent = JSON.stringify(pages.map((page, i) => ({
+            x: (i % 2) * 10, y: Math.floor(i / 2) * 8, cols: 10, rows: 8, card: { type: CardWidgetType.view, data: page.name, zoom: 0.5 }
+        })));
+        this.hmi.views.push(view);
+        this.projectService.setView(view, false);
+        if (item) {
+            (item.children = item.children || []).unshift(this.newMenuItem(view));
+            this.projectService.setLayout(this.hmi.layout);
+        }
+        this.onSelectView(view);
+    }
+
+    /** menu entry of a page: in the first level or in the sub-pages of a page */
+    private findMenuItem(viewId: string): { item: NaviItem, list: NaviItem[] } | null {
+        for (const item of this.hmi?.layout?.navigation?.items || []) {
+            if (item.view === viewId) {
+                return { item, list: this.hmi.layout.navigation.items };
+            }
+            const child = item.children?.find(c => c.view === viewId);
+            if (child) {
+                return { item: child, list: item.children };
+            }
+        }
+        return null;
+    }
+
+    private newMenuItem(view: View): NaviItem {
+        return <NaviItem>{
+            id: Utils.getShortGUID('n_'), text: view.name, link: '', view: view.id,
+            icon: 'description', image: '', permission: null, permissionRoles: null
+        };
+    }
+
+    /** before the system pages ([alarms], [home]...) at the end of the menu */
+    private insertMenuItem(items: NaviItem[], item: NaviItem) {
+        const index = items.findIndex(i => i.view?.startsWith('['));
+        items.splice(index < 0 ? items.length : index, 0, item);
+    }
+
+    /** new name of the page, also in its menu entries */
+    private renameSitePage(view: View) {
+        const dialogRef = this.dialog.open(EditNameComponent, {
+            disableClose: true,
+            position: { top: '60px' },
+            data: <EditNameData>{
+                title: this.translateService.instant('dlg.docname-title'),
+                name: view.name,
+                exist: this.hmi.views.filter(v => v.id !== view.id).map(v => v.name)
+            }
+        });
+        dialogRef.afterClosed().subscribe(result => {
+            const name = result?.name?.trim();
+            if (name && name !== view.name) {
+                const found = this.findMenuItem(view.id);
+                if (found && found.item.text === view.name) {
+                    found.item.text = name;
+                    this.projectService.setLayout(this.hmi.layout);
+                }
+                view.name = name;
+                this.projectService.setView(view, false);
+            }
+        });
+    }
+
+    /**
+     * @param parentViewId the page is added as a sub-page of this page (in the menu)
+     */
+    private setViewInMenu(view: View, inMenu: boolean, parentViewId?: string) {
+        const layout = this.hmi.layout;
+        if (!layout?.navigation) {
+            return;
+        }
+        const items = layout.navigation.items = layout.navigation.items || [];
+        if (inMenu) {
+            const parent = parentViewId ? this.findMenuItem(parentViewId) : null;
+            if (parent) {
+                (parent.item.children = parent.item.children || []).push(this.newMenuItem(view));
+            } else {
+                this.insertMenuItem(items, this.newMenuItem(view));
+            }
+        } else {
+            const found = this.findMenuItem(view.id);
+            if (found) {
+                // its sub-pages stay in the menu, at its place
+                found.list.splice(found.list.indexOf(found.item), 1, ...(found.item.children || []));
+            }
+        }
+        this.projectService.setLayout(layout);
     }
 
     /**
@@ -1166,6 +1409,14 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
      * select the view, save current vieww before
      * @param view selected view to load resource
      */
+    /** custom-SCADA: page of the site chosen in the panel "Sites" */
+    onSelectSitePage(viewId: string) {
+        const view = this.hmi?.views?.find(v => v.id === viewId);
+        if (view) {
+            this.onSelectView(view, false);
+        }
+    }
+
     onSelectView(view: View, force = true) {
         if (!force && this.currentView?.id === view?.id) {
             return;
@@ -1502,6 +1753,10 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
         dialogRef.afterClosed().subscribe(result => {
             if (result) {
                 callback(result.settings);
+                // custom-SCADA: apply the style of the pages General / Label to the SVG element
+                if (ShapeStyleHelper.applyToElement(result.settings)) {
+                    this.currentView.svgcontent = this.getContent();
+                }
                 this.saveView(this.currentView);
                 this.gaugesManager.initInEditor(result.settings, this.resolver, this.viewContainerRef, elementWithLanguageText);
                 this.checkSvgElementsMap(true);
@@ -1601,6 +1856,15 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
                     let self = this;
                     if (this.imagefile.split('.').pop().toLowerCase() === 'svg') {
                         fetch(this.imagefile).then(r => r.text()).then(text => {
+                            // custom-SCADA: an animated SVG (SMIL <animate>) is added as an image: the editor removes <animate>
+                            // from an SVG put in the page, the browser plays it inside an image
+                            if (/<animate/.test(text)) {
+                                if (self.winRef.nativeWindow.svgEditor.setUrlImageToAdd) {
+                                    self.winRef.nativeWindow.svgEditor.setUrlImageToAdd('data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(text))));
+                                }
+                                self.setMode('image');
+                                return;
+                            }
                             if (self.winRef.nativeWindow.svgEditor.setSvgImageToAdd) {
                                 self.winRef.nativeWindow.svgEditor.setSvgImageToAdd(text);
                             }
@@ -1609,6 +1873,16 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
                     } else if (this.resourcesService.isVideo(this.imagefile)) {
                         this.setModeParam = this.imagefile;
                         self.setMode('own_ctrl-video');
+                    } else {
+                        // custom-SCADA: PNG, JPG, GIF of the library embedded in the page (transparency kept)
+                        fetch(this.imagefile).then(r => r.blob()).then(blob => {
+                            this.getBase64Image(blob, imgdata => {
+                                if (self.winRef.nativeWindow.svgEditor.setUrlImageToAdd) {
+                                    self.winRef.nativeWindow.svgEditor.setUrlImageToAdd(imgdata);
+                                }
+                                self.setMode('image');
+                            });
+                        });
                     }
                     // } else {
                     //     this.getBase64Image(result, function (imgdata) {
@@ -1770,6 +2044,8 @@ export enum EditorModeType {
 
 interface PanelsStateType {
     enabled?: boolean;
+    panelSites?: boolean;
+    panelTags?: boolean;
     panelView?: boolean;
     panelViewHeight?: number;
     panelGeneral?: boolean;

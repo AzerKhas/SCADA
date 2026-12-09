@@ -16,6 +16,12 @@ import { HmiService } from '../../_services/hmi.service';
 import { ConfirmDialogComponent } from '../../gui-helpers/confirm-dialog/confirm-dialog.component';
 import { Utils } from '../../_helpers/utils';
 import { TagPropertyService } from '../tag-property/tag-property.service';
+import { S7ImportComponent, S7ImportData } from '../s7-import/s7-import.component';
+import { S7ImportVariable } from '../s7-import/s7-import.helper';
+import { S7ExploreComponent, S7ExploreData } from '../s7-import/s7-explore.component';
+import { HttpClient } from '@angular/common/http';
+import { EndPointApi } from '../../_helpers/endpointapi';
+import { TagUsages } from '../../editor/editor-tags-panel/editor-tags-panel.component';
 
 @Component({
     selector: 'app-device-list',
@@ -60,7 +66,8 @@ export class DeviceListComponent implements OnInit, AfterViewInit {
         private translateService: TranslateService,
         private changeDetector: ChangeDetectorRef,
         private projectService: ProjectService,
-        private tagPropertyService: TagPropertyService
+        private tagPropertyService: TagPropertyService,
+        private http: HttpClient
         ) { }
 
     ngOnInit() {
@@ -137,29 +144,63 @@ export class DeviceListComponent implements OnInit, AfterViewInit {
         this.goto.emit();
     }
 
+    /** custom-SCADA: a tag used by pages, charts, alarms, commands... is deleted only after a confirmation listing them */
     onRemoveRow(row) {
-        const index = this.dataSource.data.indexOf(row, 0);
-        if (this.dataSource.data[index]) {
-            delete this.deviceSelected.tags[this.dataSource.data[index].id];
-        }
-        this.bindToTable(this.deviceSelected.tags);
-        this.projectService.setDeviceTags(this.deviceSelected);
+        const remove = () => {
+            const index = this.dataSource.data.indexOf(row, 0);
+            if (this.dataSource.data[index]) {
+                delete this.deviceSelected.tags[this.dataSource.data[index].id];
+            }
+            this.bindToTable(this.deviceSelected.tags);
+            this.projectService.setDeviceTags(this.deviceSelected);
+        };
+        this.tagUsages([row.id]).then(used => {
+            if (!used.length) {
+                return remove();
+            }
+            const msg = this.translateService.instant('msg.tag-remove-used', { name: row.name, usages: this.usagesText(used) });
+            this.dialog.open(ConfirmDialogComponent, { disableClose: true, data: { msg }, position: { top: '60px' } })
+                .afterClosed().subscribe(result => result && remove());
+        });
     }
 
     onRemoveAll() {
-        let msg = '';
-        this.translateService.get('msg.tags-remove-all').subscribe((txt: string) => { msg = txt; });
-        let dialogRef = this.dialog.open(ConfirmDialogComponent, {
-            disableClose: true,
-            data: { msg: msg },
-            position: { top: '60px' }
-        });
-
-        dialogRef.afterClosed().subscribe(result => {
-            if (result) {
-                this.clearTags();
+        this.tagUsages(Object.keys(this.deviceSelected.tags || {})).then(used => {
+            let msg = this.translateService.instant('msg.tags-remove-all');
+            if (used.length) {
+                msg += ' ' + this.translateService.instant('msg.tags-remove-all-used', { count: used.length, usages: this.usagesText(used) });
             }
+            let dialogRef = this.dialog.open(ConfirmDialogComponent, {
+                disableClose: true,
+                data: { msg: msg },
+                position: { top: '60px' }
+            });
+
+            dialogRef.afterClosed().subscribe(result => {
+                if (result) {
+                    this.clearTags();
+                }
+            });
         });
+    }
+
+    /** custom-SCADA: tags used somewhere in the site (API of the site); none when the API is not available (main project) */
+    private tagUsages(ids: string[]): Promise<TagUsages[]> {
+        if (!ids.length) {
+            return Promise.resolve([]);
+        }
+        return new Promise(resolve => {
+            this.http.get<{ data: Record<string, TagUsages> }>(`${EndPointApi.getURL()}/api/v1/tags/usages`, { params: { tags: ids.join(',') } }).subscribe({
+                next: answer => resolve(Object.values(answer.data || {}).filter(t => t.count > 0)),
+                error: () => resolve([])
+            });
+        });
+    }
+
+    private usagesText(used: TagUsages[]): string {
+        const lines: string[] = [];
+        used.forEach(t => t.usages.forEach(u => lines.push(`${t.name} : ${this.translateService.instant('editor.tags-usage-' + u.type)} ${u.type === 'page' ? u.page + ' (' + u.object + ')' : u.name}`)));
+        return lines.slice(0, 12).join(' ; ') + (lines.length > 12 ? ` ; ... (+${lines.length - 12})` : '');
     }
 
     private clearTags() {
@@ -232,6 +273,43 @@ export class DeviceListComponent implements OnInit, AfterViewInit {
             });
             return;
         }
+    }
+
+    /** custom-SCADA: create S7 tags from the variables of a TIA Portal export (tag table or DB source) */
+    onImportS7() {
+        const dialogRef = this.dialog.open(S7ImportComponent, {
+            position: { top: '60px' },
+            data: <S7ImportData>{ device: this.deviceSelected }
+        });
+        dialogRef.afterClosed().subscribe((variables: S7ImportVariable[]) => this.addS7Tags(variables));
+    }
+
+    /** custom-SCADA: explore the PLC (data blocks, M / I / Q areas) and name the addresses to create S7 tags */
+    onExploreS7() {
+        const dialogRef = this.dialog.open(S7ExploreComponent, {
+            position: { top: '60px' },
+            disableClose: true,
+            data: <S7ExploreData>{ device: this.deviceSelected }
+        });
+        dialogRef.afterClosed().subscribe((variables: S7ImportVariable[]) => this.addS7Tags(variables));
+    }
+
+    private addS7Tags(variables: S7ImportVariable[]) {
+        if (!variables?.length) {
+            return;
+        }
+        const device = this.deviceSelected;
+        device.tags = device.tags || {};
+        variables.forEach(v => {
+            const tag = new Tag(Utils.getGUID(TAG_PREFIX));
+            tag.name = v.name;
+            tag.type = v.type;
+            tag.address = v.address;
+            device.tags[tag.id] = tag;
+            this.tagsMap[tag.id] = tag;
+        });
+        this.projectService.setDeviceTags(device);
+        this.bindToTable(device.tags);
     }
 
     onScanSnmpTag() {
