@@ -78,6 +78,13 @@ _db/
 _pkg/
 #resources images
 _images/
+# custom-SCADA: shared image library (CC0 drawings), the other folders of server/_images stay local
+!server/_images/
+server/_images/*
+!server/_images/Hydraulique */
+!server/_images/Avance */
+!server/_images/Anime */
+!server/_images/LICENCE-bibliotheque.txt
 
 _reports/
 

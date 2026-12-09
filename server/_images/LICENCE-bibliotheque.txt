@@ -1,0 +1,8 @@
+Bibliothèque d'images custom-SCADA (dossiers « Hydraulique », « Avance », « Anime »)
+
+Dessins originaux générés par code, licence CC0 1.0 Universal (domaine public) :
+usage libre, commercial inclus. https://creativecommons.org/publicdomain/zero/1.0/
+
+Les identifiants internes des SVG ont un préfixe propre à chaque fichier, pour que plusieurs objets
+mis dans une même page FUXA ne mélangent pas leurs dégradés.
+Les SVG animés (dossiers « Anime ») sont ajoutés aux pages comme images pour garder leur animation.
