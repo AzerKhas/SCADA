@@ -52,6 +52,7 @@ import { TopicPropertyComponent } from './device/topic-property/topic-property.c
 import { DeviceListComponent } from './device/device-list/device-list.component';
 import { S7ImportComponent } from './device/s7-import/s7-import.component';
 import { S7ExploreComponent } from './device/s7-import/s7-explore.component';
+import { ModbusExploreComponent } from './device/modbus-explore/modbus-explore.component';
 import { DeviceMapComponent } from './device/device-map/device-map.component';
 import { FuxaViewComponent } from './fuxa-view/fuxa-view.component';
 import { CardsViewComponent } from './cards-view/cards-view.component';
@@ -310,6 +311,7 @@ export const myCustomTooltipDefaults: MatTooltipDefaultOptions = {
         DeviceListComponent,
         S7ImportComponent,
         S7ExploreComponent,
+        ModbusExploreComponent,
         DeviceMapComponent,
         FuxaViewComponent,
         FuxaViewDialogComponent,

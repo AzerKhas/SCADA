@@ -6,6 +6,7 @@ import { TranslateService } from '@ngx-translate/core';
 
 import { EndPointSettings, HmiService } from '../../_services/hmi.service';
 import { AppService } from '../../_services/app.service';
+import { DiagnoseService, SerialPortInfo } from '../../_services/diagnose.service';
 import { ProjectService } from '../../_services/project.service';
 import { DeviceType, DeviceSecurity, MessageSecurityMode, SecurityPolicy, ModbusOptionType, ModbusReuseModeType, RedisReadModeType, RedisOptions, SnmpOptions, SnmpVersion, SnmpTransport, SnmpSecurityLevel, SnmpAuthProtocol, SnmpPrivProtocol, EthernetIPModule, ETHERNETIPMODULE_PREFIX } from './../../_models/device';
 import { Utils } from '../../_helpers/utils';
@@ -113,6 +114,7 @@ export class DevicePropertyComponent implements OnInit, OnDestroy {
 		private dialog: MatDialog,
 		private translateService: TranslateService,
 		private appService: AppService,
+		private diagnoseService: DiagnoseService,
 		public dialogRef: MatDialogRef<DevicePropertyComponent>,
 		@Inject(MAT_DIALOG_DATA) public data: any) {
 		this.projectService = data.projectService;
@@ -336,6 +338,20 @@ export class DevicePropertyComponent implements OnInit, OnDestroy {
 		this.propertyLoading = false;
 	}
 
+	/** custom-SCADA: serial ports of the server, proposed in the Modbus RTU port field */
+	serialPorts: SerialPortInfo[] = [];
+	serialPortsError = '';
+	onRefreshSerialPorts() {
+		this.serialPortsError = '';
+		this.diagnoseService.getSerialPorts().subscribe({
+			next: ports => {
+				this.serialPorts = ports || [];
+				this.serialPortsError = this.serialPorts.length ? '' : 'device.property-serialport-none';
+			},
+			error: err => { this.serialPortsError = err?.error?.message || 'device.property-serialport-none'; }
+		});
+	}
+
 	browseForEthernetIpDevices() {
 		this.browseLoading = true;
 		this.propertyError = '';
@@ -351,6 +367,9 @@ export class DevicePropertyComponent implements OnInit, OnDestroy {
 	}
 
 	onDeviceTypeChanged() {
+		if (this.data.device.type === DeviceType.ModbusRTU && !this.serialPorts.length) {
+			this.onRefreshSerialPorts();
+		}
 		if (this.data.device.type === DeviceType.WebAPI) {
 			this.pollingType = this.pollingWebApiType;
 		} else if (this.data.device.type === DeviceType.WebCam) {

@@ -1,0 +1,112 @@
+<div class="s7-import s7-explore">
+    <h1 mat-dialog-title class="dialog-title" mat-dialog-draggable>{{'device.modbusexplore-title' | translate}} - {{data.device.name}}</h1>
+    <mat-icon (click)="onNoClick()" class="dialog-close-btn">clear</mat-icon>
+    <div mat-dialog-content>
+        <div class="help">{{'device.modbusexplore-help' | translate}}</div>
+        <!-- zone and range to read or scan -->
+        <div class="tag-form">
+            <div class="my-form-field">
+                <span>{{'device.modbusexplore-area' | translate}}</span>
+                <mat-select [(value)]="area" style="width: 200px">
+                    <mat-option *ngFor="let a of areas" [value]="a">{{a.label}}</mat-option>
+                </mat-select>
+            </div>
+            <div class="my-form-field ml10">
+                <span>{{'device.modbusexplore-start' | translate}}</span>
+                <input numberOnly [(ngModel)]="query.start" type="number" min="1" max="65536" style="width: 80px">
+            </div>
+            <div class="my-form-field ml10">
+                <span>{{'device.modbusexplore-count' | translate}}</span>
+                <input numberOnly [(ngModel)]="query.count" type="number" min="1" [max]="area.bits ? 2000 : 125" style="width: 70px">
+            </div>
+            <button mat-stroked-button class="ml10" [disabled]="loading" (click)="onRead()">{{'device.modbusexplore-read' | translate}}</button>
+            <div class="my-form-field ml20">
+                <span>{{'device.modbusexplore-scan-count' | translate}}</span>
+                <input numberOnly [(ngModel)]="query.scanCount" type="number" min="1" max="10000" style="width: 80px">
+            </div>
+            <div class="my-form-field ml10">
+                <span>{{'device.modbusexplore-block' | translate}}</span>
+                <input numberOnly [(ngModel)]="query.block" type="number" min="1" [max]="area.bits ? 2000 : 125" style="width: 60px">
+            </div>
+            <button mat-stroked-button class="ml10" [disabled]="loading" (click)="onScan()">{{'device.modbusexplore-scan' | translate}}</button>
+        </div>
+        <div class="error" *ngIf="error">{{error | translate}}</div>
+        <div class="loading" *ngIf="loading">{{'device.s7explore-loading' | translate}}</div>
+
+        <div class="explore" *ngIf="blocks.length || values.length">
+            <!-- blocks of the scan: those that answer can be read -->
+            <div class="blocks" *ngIf="blocks.length">
+                <div class="blocks-title"><span>{{'device.modbusexplore-blocks' | translate}}</span></div>
+                <div class="block" *ngFor="let b of blocks" [class.disabled]="!b.ok" (click)="onSelectBlock(b)"
+                     [matTooltip]="b.ok ? '' : b.error">
+                    <span>{{fullAddress(b.start, area)}} → {{fullAddress(b.start + b.count - 1, area)}}</span>
+                    <span class="size">{{b.ok ? (b.nonZero + ' ' + ('device.modbusexplore-nonzero' | translate)) : ('device.s7explore-unreadable' | translate)}}</span>
+                </div>
+            </div>
+            <!-- values read -->
+            <div class="bytes" *ngIf="values.length">
+                <div class="bytes-title">
+                    <span>{{fullAddress(start)}} → {{fullAddress(start + values.length - 1)}}</span>
+                    <span class="nav">
+                        <button mat-icon-button (click)="onRead(start - query.count)" [disabled]="start <= 1"><mat-icon>chevron_left</mat-icon></button>
+                        <button mat-icon-button (click)="onRead(start)" matTooltip="{{'device.s7explore-refresh' | translate}}"><mat-icon>refresh</mat-icon></button>
+                        <button mat-icon-button (click)="onRead(start + query.count)"><mat-icon>chevron_right</mat-icon></button>
+                    </span>
+                </div>
+                <div class="byte-grid">
+                    <div class="byte" *ngFor="let v of values; let i = index" [class.active]="start + i === form.address" (click)="onSelectValue(start + i)"
+                         [matTooltip]="fullAddress(start + i) + ' : ' + v + (readArea.bits ? '' : ' (0x' + v.toString(16).toUpperCase() + ' / ' + bits(v) + ')')">
+                        <span class="offset">{{fullAddress(start + i)}}</span>
+                        <span class="hex">{{v}}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- name a tag on the selected address -->
+        <div class="tag-form" *ngIf="values.length">
+            <div class="my-form-field">
+                <span>{{'device.tag-property-name' | translate}}</span>
+                <input [(ngModel)]="form.name" type="text" style="width: 180px" (keyup.enter)="onAddTag()">
+            </div>
+            <div class="my-form-field ml10" *ngIf="!readArea.bits">
+                <span>{{'device.tag-property-type' | translate}}</span>
+                <mat-select [(value)]="form.type" style="width: 110px" [disabled]="form.bit >= 0">
+                    <mat-option *ngFor="let t of tagTypes" [value]="t">{{t}}</mat-option>
+                </mat-select>
+            </div>
+            <div class="my-form-field ml10">
+                <span>{{'device.modbusexplore-address' | translate}}</span>
+                <input numberOnly [(ngModel)]="form.address" type="number" min="1" max="65536" style="width: 80px">
+            </div>
+            <div class="my-form-field ml10" *ngIf="!readArea.bits">
+                <span>{{'device.modbusexplore-bit' | translate}}</span>
+                <mat-select [(value)]="form.bit" style="width: 90px">
+                    <mat-option [value]="-1">{{'device.modbusexplore-bit-none' | translate}}</mat-option>
+                    <mat-option *ngFor="let b of [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]" [value]="b">{{b}}</mat-option>
+                </mat-select>
+            </div>
+            <div class="my-form-field ml10">
+                <span>{{'device.s7explore-value' | translate}}</span>
+                <input [value]="formValue" type="text" readonly style="width: 90px">
+            </div>
+            <button mat-stroked-button class="ml10" (click)="onAddTag()">{{'device.opcua-manual-add' | translate}}</button>
+        </div>
+        <div class="error" *ngIf="formError">{{formError | translate}}</div>
+
+        <div class="table" *ngIf="pending.length">
+            <div class="rows">
+                <div class="row" *ngFor="let p of pending; let i = index">
+                    <span class="c-name">{{p.name}}</span>
+                    <span class="c-type">{{p.type}}</span>
+                    <span class="c-address">{{p.label}}</span>
+                    <mat-icon class="remove-icon" (click)="onRemovePending(i)">clear</mat-icon>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div mat-dialog-actions class="dialog-action">
+        <button mat-raised-button (click)="onNoClick()">{{'dlg.cancel' | translate}}</button>
+        <button mat-raised-button color="primary" [disabled]="!pending.length" (click)="onOkClick()">{{'device.s7explore-ok' | translate}} ({{pending.length}})</button>
+    </div>
+</div>

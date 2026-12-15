@@ -19,6 +19,7 @@ import { TagPropertyService } from '../tag-property/tag-property.service';
 import { S7ImportComponent, S7ImportData } from '../s7-import/s7-import.component';
 import { S7ImportVariable } from '../s7-import/s7-import.helper';
 import { S7ExploreComponent, S7ExploreData } from '../s7-import/s7-explore.component';
+import { ModbusExploreComponent, ModbusExploreData, ModbusExploreVariable } from '../modbus-explore/modbus-explore.component';
 import { HttpClient } from '@angular/common/http';
 import { EndPointApi } from '../../_helpers/endpointapi';
 import { TagUsages } from '../../editor/editor-tags-panel/editor-tags-panel.component';
@@ -310,6 +311,39 @@ export class DeviceListComponent implements OnInit, AfterViewInit {
         });
         this.projectService.setDeviceTags(device);
         this.bindToTable(device.tags);
+    }
+
+    /** custom-SCADA: explore the Modbus slave and create the tags named on its addresses */
+    onExploreModbus() {
+        const dialogRef = this.dialog.open(ModbusExploreComponent, {
+            position: { top: '60px' },
+            disableClose: true,
+            data: <ModbusExploreData>{ device: this.deviceSelected }
+        });
+        dialogRef.afterClosed().subscribe((variables: ModbusExploreVariable[]) => {
+            if (!variables?.length) {
+                return;
+            }
+            const device = this.deviceSelected;
+            device.tags = device.tags || {};
+            variables.forEach(v => {
+                const tag = new Tag(Utils.getGUID(TAG_PREFIX));
+                tag.name = v.name;
+                tag.type = v.type;
+                tag.memaddress = v.memaddress;
+                tag.address = v.address;
+                tag.divisor = 1;
+                if (v.bit >= 0) {
+                    // bit of a register: the whole register is read, the expression keeps the bit
+                    tag.scale = <any>{ mode: 'expression', readExpression: `(this >> ${v.bit}) & 1` };
+                    tag.description = `${v.label}`;
+                }
+                device.tags[tag.id] = tag;
+                this.tagsMap[tag.id] = tag;
+            });
+            this.projectService.setDeviceTags(device);
+            this.bindToTable(device.tags);
+        });
     }
 
     onScanSnmpTag() {

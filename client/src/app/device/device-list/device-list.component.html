@@ -43,6 +43,10 @@
                         <button *ngIf="!readonly && deviceSelected?.type === deviceType.SiemensS7" mat-icon-button (click)="onExploreS7()" class="remove" matTooltip="{{'device.s7explore-title' | translate}}">
                             <mat-icon>travel_explore</mat-icon>
                         </button>
+                        <!-- custom-SCADA: explore the Modbus slave (scan, read the registers) and name the addresses -->
+                        <button *ngIf="!readonly && (deviceSelected?.type === deviceType.ModbusRTU || deviceSelected?.type === deviceType.ModbusTCP)" mat-icon-button (click)="onExploreModbus()" class="remove" matTooltip="{{'device.modbusexplore-title' | translate}}">
+                            <mat-icon>travel_explore</mat-icon>
+                        </button>
                     </mat-header-cell>
                     <mat-cell *matCellDef="let element" [ngClass]="'selectidthClass'">
                         <button mat-icon-button (click)="onEditRow(element)" class="remove" matTooltip="{{'device.list-edit' | translate}}"
