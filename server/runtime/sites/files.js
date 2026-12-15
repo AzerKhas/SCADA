@@ -363,10 +363,9 @@ ${jsonBlock('fuxa-view', view)}`);
      Version en direct : <a href="${liveUrl}">${esc(liveUrl)}</a></p>
 </header>
 ${live}
-${own ? '' : `${live ? '<h2>Synoptique de la page (copie de l\'éditeur)</h2>' : ''}
-<section class="synoptic" style="background:${esc(profile.bkcolor || '#ffffff')};width:${Number(profile.width) || 1280}px;height:${Number(profile.height) || 720}px">
+${own ? '' : `${live ? '' : `<section class="synoptic" style="background:${esc(profile.bkcolor || '#ffffff')};width:${Number(profile.width) || 1280}px;height:${Number(profile.height) || 720}px">
 ${view.svgcontent || ''}
-</section>
+</section>`}
 <section>
   <h2>Objets de la page (${items.length})</h2>
   ${itemsTable(items, tags)}
