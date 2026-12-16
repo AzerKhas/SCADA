@@ -159,8 +159,18 @@
                     <div class="modbus-slave-row">
                         <div class="my-form-field" style="display: inline-block;">
                             <span>{{'device.property-serialport' | translate}}</span>
-                            <input [(ngModel)]="data.device.property.address" style="width: 100%" type="ip"
-                                (click)="onAddressChanged()">
+                            <!-- custom-SCADA: the serial ports of the server are proposed (the field stays free) -->
+                            <div style="display: flex; align-items: center;">
+                                <input [(ngModel)]="data.device.property.address" style="width: 100%" type="ip" list="fuxa-serial-ports"
+                                    (click)="onAddressChanged()">
+                                <datalist id="fuxa-serial-ports">
+                                    <option *ngFor="let p of serialPorts" [value]="p.path">{{p.friendlyName || p.manufacturer}}</option>
+                                </datalist>
+                                <button mat-icon-button (click)="onRefreshSerialPorts()" matTooltip="{{'device.property-serialport-refresh' | translate}}" style="margin-left: 4px">
+                                    <mat-icon>refresh</mat-icon>
+                                </button>
+                            </div>
+                            <div *ngIf="serialPortsError" style="color: #e57373; font-size: 11px">{{serialPortsError | translate}}</div>
                         </div>
                         <div class="my-form-field" style="display: inline-block;">
                             <span>{{'device.property-slave-id' | translate}}</span>

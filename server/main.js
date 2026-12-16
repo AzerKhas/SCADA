@@ -105,12 +105,14 @@ try {
 
     settings.workDir = workDir;
     settings.appDir = __dirname;
-    settings.packageDir = path.resolve(rootDir, '_pkg');
+    // custom-SCADA: the instances of the sites use the plugins of the main FUXA
+    settings.packageDir = process.env.FUXA_PACKAGE_DIR || path.resolve(rootDir, '_pkg');
     settings.settingsFile = settingsFile;
     settings.environment = process.env.NODE_ENV || 'prod';
     settings.uploadFileDir = '_upload_files';
-    settings.imagesFileDir = path.resolve(rootDir, '_images');
-    settings.widgetsFileDir = path.resolve(rootDir, '_widgets');
+    // custom-SCADA: the instances of the sites share the library of images and widgets of the main FUXA
+    settings.imagesFileDir = process.env.FUXA_IMAGES_DIR || path.resolve(rootDir, '_images');
+    settings.widgetsFileDir = process.env.FUXA_WIDGETS_DIR || path.resolve(rootDir, '_widgets');
     settings.reportsDir = path.resolve(rootDir, '_reports');
     settings.webcamSnapShotsDir = path.resolve(rootDir, settings.webcamSnapShotsDir);
     settings.logDir = path.resolve(rootDir, settings.logDir);
@@ -336,10 +338,18 @@ if (parsedArgs.port !== undefined) {
     }
 }
 settings.uiHost = settings.uiHost || "0.0.0.0";
+// custom-SCADA: the instance of a site is reached only through the main FUXA (its security checks every request)
+if (process.env.FUXA_SITE) {
+    settings.uiHost = '127.0.0.1';
+}
 
 // Wait ending initialization
 events.once('init-runtime-ok', function () {
     logger.info('FUXA init in  ' + utils.endTime(startTime) + 'ms.');
+    // custom-SCADA: instance of a site, its HTML files are written in its folder after each save
+    if (process.env.FUXA_SITE) {
+        require('./runtime/sites/files').init(runtime, settings, logger, process.env.FUXA_SITE);
+    }
     startFuxa();
     initWebcamSnapshotCleanup();
 });
@@ -456,6 +466,23 @@ const SHELL_ROUTES = [
 ];
 
 app.use(allowCrossDomain);
+
+// custom-SCADA: multi-sites (/site/<name>/ and /api/sites), only in the main FUXA, not in the instances of the sites
+if (!process.env.FUXA_SITE) {
+    require('./runtime/sites').init(app, server, settings, logger);
+} else {
+    // user sent by the main FUXA (central accounts), writes of the supervision checked and kept (audit.js)
+    const audit = require('./runtime/sites/audit');
+    audit.init(runtime, settings, logger);
+    app.use(audit.middleware);
+    audit.socket(io);
+    // instance of a site: API of the site (tags, values, history) under /site/<name>/api/site
+    app.use(BASE_PATH + '/api/site', require('./runtime/sites/api').router(runtime, settings, process.env.FUXA_SITE));
+    // API v1 of the site, called through the main FUXA (/api/v1/sites/<name>/...)
+    app.use(BASE_PATH + '/api/v1', require('./runtime/sites/api-v1-site').router(runtime, settings, process.env.FUXA_SITE));
+}
+// custom-SCADA: export of the curves (Excel, PDF), in the main FUXA and in the sites
+app.use(BASE_PATH + '/api/export', require('./runtime/sites/export').router(settings));
 
 if (indexHtmlCache) {
     const serveShell = (req, res) => res.type('html').send(indexHtmlCache);

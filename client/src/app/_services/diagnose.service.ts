@@ -8,6 +8,12 @@ import { environment } from '../../environments/environment';
 import { SmtpSettings, MailMessage } from '../_models/settings';
 import { LogsRequest } from '../_models/diagnose';
 
+export interface SerialPortInfo {
+    path: string;
+    manufacturer: string;
+    friendlyName: string;
+}
+
 @Injectable({
     providedIn: 'root'
 })
@@ -16,6 +22,11 @@ export class DiagnoseService {
     private endPointConfig: string = EndPointApi.getURL();
 
     constructor(private http: HttpClient) {
+    }
+
+    /** custom-SCADA: serial ports of the server (COM1, /dev/ttyUSB0...) */
+    getSerialPorts() {
+        return this.http.get<SerialPortInfo[]>(this.endPointConfig + '/api/serialports');
     }
 
     getLogsDir() {

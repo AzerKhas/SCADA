@@ -1,0 +1,104 @@
+<div class="sites-list">
+    <div class="leftbar-item pointer" [class.leftbar-item-active]="!currentSite" (click)="onOpenMain()"
+         matTooltip="{{'editor.sites-main-tooltip' | translate}}">
+        <mat-icon class="leftbar-item-type item-icon-main">home_work</mat-icon>
+        <span class="site-name">{{'editor.sites-main' | translate}}</span>
+    </div>
+    <ng-container *ngFor="let site of sites">
+        <div class="leftbar-item pointer" [class.site-current]="site.name === currentSite" (click)="onToggle(site)">
+            <mat-icon class="leftbar-item-type item-icon-folder">{{expanded[site.name] ? 'folder_open' : 'folder'}}</mat-icon>
+            <span class="site-name">{{site.name}}</span>
+            <mat-icon *ngIf="site.busy" class="site-busy">hourglass_empty</mat-icon>
+            <mat-icon aria-label="More" [matMenuTriggerFor]="menusite" (click)="$event.stopPropagation()">more_vert</mat-icon>
+            <span class="site-state" [class.site-running]="site.running"
+                  matTooltip="{{(site.running ? 'editor.sites-running' : 'editor.sites-stopped') | translate}}"></span>
+            <mat-menu #menusite="matMenu" class="leftbar-item-menu">
+                <button mat-menu-item (click)="onOpenPage(site)" [disabled]="site.name === currentSite">
+                    <mat-icon>edit</mat-icon>{{'editor.sites-open-editor' | translate}}
+                </button>
+                <button mat-menu-item (click)="onOpenSupervision(site)" [disabled]="!site.running">
+                    <mat-icon>play_circle</mat-icon>{{'editor.sites-open-supervision' | translate}}
+                </button>
+                <mat-divider></mat-divider>
+                <button mat-menu-item (click)="addPage.emit()" *ngIf="site.name === currentSite">{{'editor.sites-add-page' | translate}}</button>
+                <button mat-menu-item (click)="onConfigureCurves(site)" *ngIf="site.name === currentSite">{{'editor.sites-curves-menu' | translate}}</button>
+                <button mat-menu-item (click)="onConfigureHistory(site)" *ngIf="site.name === currentSite">{{'editor.sites-history-menu' | translate}}</button>
+                <button mat-menu-item (click)="onOpenSiteFile(site, 'diagnostic.html')" [disabled]="!site.running">{{'editor.sites-open-diagnostic' | translate}}</button>
+                <button mat-menu-item (click)="onOpenSiteFile(site, 'versions.html')" [disabled]="!site.running">{{'editor.sites-open-versions' | translate}}</button>
+                <button mat-menu-item (click)="onOpenApi(site)">{{'editor.sites-open-api' | translate}}</button>
+                <button mat-menu-item (click)="onExportSite(site)" [disabled]="site.busy">{{'editor.sites-export' | translate}}</button>
+                <!-- the site open in this editor is managed from the editor of another site or of the main project -->
+                <ng-container *ngIf="site.name !== currentSite">
+                    <mat-divider></mat-divider>
+                    <button mat-menu-item *ngIf="site.running" (click)="onStopStartSite(site, false)" [disabled]="site.busy">{{'editor.sites-stop' | translate}}</button>
+                    <button mat-menu-item *ngIf="!site.running" (click)="onStopStartSite(site, true)" [disabled]="site.busy">{{'editor.sites-start' | translate}}</button>
+                    <button mat-menu-item (click)="onRenameSite(site)" [disabled]="site.busy">{{'editor.sites-rename' | translate}}</button>
+                    <button mat-menu-item (click)="onDeleteSite(site)" [disabled]="site.busy">{{'editor.sites-delete' | translate}}</button>
+                </ng-container>
+            </mat-menu>
+        </div>
+        <ng-container *ngIf="expanded[site.name]">
+            <ng-container *ngFor="let page of getPages(site); let i = index; trackBy: trackPage">
+            <!-- pages out of the menu: kept for the mode configuration only -->
+            <div *ngIf="site.name === currentSite && !page.inMenu && (i === 0 || getPages(site)[i - 1].inMenu)" class="site-page site-group">
+                {{'editor.sites-config-only' | translate}}
+            </div>
+            <div class="leftbar-item pointer site-page" [class.site-subpage]="page.depth === 1" [class.site-config-only]="site.name === currentSite && !page.inMenu"
+                 [class.leftbar-item-active]="isCurrentPage(site, page)" (click)="onOpenPage(site, page)"
+                 [attr.draggable]="site.name === currentSite" (dragstart)="onDragStart($event, page)"
+                 (dragover)="$event.preventDefault()" (drop)="onDrop($event, page)">
+                <mat-icon class="leftbar-item-type item-icon-page">{{isHome(page) && site.name === currentSite ? 'home' : page.hasChildren ? (page.subMode === 'tabs' ? 'tab' : 'folder_special') : 'description'}}</mat-icon>
+                <span class="site-name" [matTooltip]="getFile(site, page)?.file">{{page.name}}</span>
+                <mat-icon class="page-file" (click)="onPreviewPage(site, page);$event.stopPropagation()"
+                          matTooltip="{{'editor.sites-preview' | translate}}">visibility</mat-icon>
+                <mat-icon *ngIf="getFile(site, page) as file" class="page-file" (click)="onOpenFile(file);$event.stopPropagation()"
+                          matTooltip="{{'editor.sites-open-file' | translate: { file: file.file } }}">open_in_new</mat-icon>
+                <ng-container *ngIf="site.name === currentSite">
+                    <mat-icon aria-label="More" [matMenuTriggerFor]="menupage" (click)="$event.stopPropagation()">more_vert</mat-icon>
+                    <mat-menu #menupage="matMenu" class="leftbar-item-menu">
+                        <button mat-menu-item *ngIf="page.depth !== 1" (click)="onAction('addSub', page)">
+                            <mat-icon>note_add</mat-icon>{{'editor.sites-add-subpage' | translate}}
+                        </button>
+                        <button mat-menu-item *ngIf="page.inMenu" (click)="onAction('up', page)"><mat-icon>arrow_upward</mat-icon>{{'editor.sites-page-up' | translate}}</button>
+                        <button mat-menu-item *ngIf="page.inMenu" (click)="onAction('down', page)"><mat-icon>arrow_downward</mat-icon>{{'editor.sites-page-down' | translate}}</button>
+                        <button mat-menu-item [matMenuTriggerFor]="menumove"><mat-icon>drive_file_move</mat-icon>{{'editor.sites-page-move' | translate}}</button>
+                        <ng-container *ngIf="page.hasChildren">
+                            <button mat-menu-item (click)="onAction('subMode', page, null, page.subMode === 'tabs' ? 'menu' : 'tabs')">
+                                <mat-icon>{{page.subMode === 'tabs' ? 'menu' : 'tab'}}</mat-icon>
+                                {{(page.subMode === 'tabs' ? 'editor.sites-submode-menu' : 'editor.sites-submode-tabs') | translate}}
+                            </button>
+                            <button mat-menu-item (click)="onAction('combined', page)">
+                                <mat-icon>dashboard</mat-icon>{{'editor.sites-combined' | translate}}
+                            </button>
+                        </ng-container>
+                        <button mat-menu-item (click)="onAction('home', page)" [disabled]="isHome(page)">
+                            <mat-icon>home</mat-icon>{{'editor.sites-page-home' | translate}}
+                        </button>
+                        <button mat-menu-item (click)="toggleMenu.emit(page.id)">
+                            <mat-icon>{{isInMenu(page) ? 'visibility_off' : 'visibility'}}</mat-icon>
+                            {{(isInMenu(page) ? 'editor.sites-menu-remove' : 'editor.sites-menu-add') | translate}}
+                        </button>
+                        <mat-divider></mat-divider>
+                        <button mat-menu-item (click)="onAction('rename', page)"><mat-icon>edit</mat-icon>{{'editor.sites-page-rename' | translate}}</button>
+                        <button mat-menu-item (click)="onAction('delete', page)"><mat-icon>delete</mat-icon>{{'editor.sites-page-delete' | translate}}</button>
+                    </mat-menu>
+                    <mat-menu #menumove="matMenu" class="leftbar-item-menu">
+                        <button mat-menu-item (click)="onAction('move', page, null)" [disabled]="page.inMenu && page.depth === 0">{{'editor.sites-page-move-top' | translate}}</button>
+                        <button mat-menu-item *ngFor="let parent of getParents(site, page); trackBy: trackPage" (click)="onAction('move', page, parent.id)"
+                                [disabled]="page.hasChildren || page.parent === parent.id">
+                            {{'editor.sites-page-move-under' | translate: { page: parent.name } }}
+                        </button>
+                    </mat-menu>
+                </ng-container>
+            </div>
+            </ng-container>
+            <div *ngIf="!getPages(site).length" class="site-page site-empty">
+                {{(site.running ? 'editor.sites-no-page' : 'editor.sites-stopped') | translate}}
+            </div>
+        </ng-container>
+    </ng-container>
+    <div *ngIf="!loading && !sites.length && !error" class="site-empty">{{'editor.sites-empty' | translate}}</div>
+    <div *ngIf="error" class="site-empty site-error">{{error | translate}}</div>
+    <div *ngIf="creating" class="site-empty">{{'editor.sites-creating' | translate}}</div>
+    <div *ngIf="importing" class="site-empty">{{'editor.sites-importing' | translate}}</div>
+</div>
