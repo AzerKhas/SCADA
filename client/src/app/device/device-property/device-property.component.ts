@@ -367,8 +367,14 @@ export class DevicePropertyComponent implements OnInit, OnDestroy {
 	}
 
 	onDeviceTypeChanged() {
-		if (this.data.device.type === DeviceType.ModbusRTU && !this.serialPorts.length) {
-			this.onRefreshSerialPorts();
+		if (this.data.device.type === DeviceType.ModbusRTU) {
+			if (!this.serialPorts.length) {
+				this.onRefreshSerialPorts();
+			}
+			// custom-SCADA: a USB serial adapter delivers the answer in pieces, only the buffered port puts the frame together
+			if (this.data.device.property && !this.data.device.property.connectionOption) {
+				this.data.device.property.connectionOption = ModbusOptionType.RTUBufferedPort;
+			}
 		}
 		if (this.data.device.type === DeviceType.WebAPI) {
 			this.pollingType = this.pollingWebApiType;
