@@ -31,27 +31,37 @@ const setReg = (reg, value) => { regs[at(reg)] = Math.max(0, Math.min(65535, Mat
 const setBit = (reg, n, on) => { const m = 1 << (n - 1); regs[at(reg)] = on ? (regs[at(reg)] | m) : (regs[at(reg)] & ~m); };
 const getBit = (reg, n) => (regs[at(reg)] >> (n - 1)) & 1;
 
-// ---------------------------------------------------------------- filtre D (écran ZOOM4)
-// phases du cycle : bit du registre 43502 et durée (s) ; la filtration est la phase normale
-const PHASES = [
-    { bit: 12, name: 'FILTRATION', duree: 240 },
-    { bit: 6, name: "ABAISSEMENT DU NIVEAU DE L'EAU", duree: 20 },
-    { bit: 7, name: "LAVAGE A L'AIR", duree: 20 },
-    { bit: 8, name: "LAVAGE A L'AIR + PETIT DEBIT D'EAU", duree: 20 },
-    { bit: 9, name: 'DEGAZAGE', duree: 10 },
-    { bit: 10, name: "LAVAGE GRAND DEBIT D'EAU", duree: 20 },
-    { bit: 11, name: 'REMISE A NIVEAU PROGRESSIVE', duree: 20 }
+// ---------------------------------------------------------------- filtres A à E (écrans ZOOM1 à ZOOM5)
+// adresses : celles des tags FUXA (filtres-automate.js) ; la filtration est la phase normale
+const { FILTRES } = require('./filtres-automate');
+const CYCLE = [
+    { name: 'FILTRATION', duree: 440 }, // 4 x durée du lavage (110 s) : les 5 filtres lavent l'un après l'autre
+    { name: "ABAISSEMENT DU NIVEAU DE L'EAU", duree: 20 },
+    { name: "LAVAGE A L'AIR", duree: 20 },
+    { name: "LAVAGE A L'AIR + PETIT DEBIT D'EAU", duree: 20 },
+    { name: 'DEGAZAGE', duree: 10 },
+    { name: "LAVAGE GRAND DEBIT D'EAU", duree: 20 },
+    { name: 'REMISE A NIVEAU PROGRESSIVE', duree: 20 }
 ];
+// ordre des bits dans FILTRES[x].phases
+const ORDRE = ["ABAISSEMENT DU NIVEAU DE L'EAU", "LAVAGE A L'AIR", "LAVAGE A L'AIR + PETIT DEBIT D'EAU", 'DEGAZAGE', "LAVAGE GRAND DEBIT D'EAU", 'REMISE A NIVEAU PROGRESSIVE', 'FILTRATION'];
+const addr = a => a.split('.').map(Number);
 /** vanne Lookout : 1ʳᵉ adresse = ouverte, 2ᵉ = fermée */
-const valve = (a, b, open) => { setBit(a[0], a[1], open); setBit(b[0], b[1], !open); };
+const valve = ([a, b], open) => { setBit(...addr(a), open); setBit(...addr(b), !open); };
 
-const filtreD = { phase: 0, t: 0, pression: 0.05, niveau: 96, position: 40 };
+// un seul filtre en lavage à la fois, à tour de rôle A, B, C, D, E : départs décalés d'une durée de lavage
+const LAVAGE = CYCLE.slice(1).reduce((t, c) => t + c.duree, 0);
+const filtres = Object.fromEntries([...'ABCDE'].map((L, k) => [L, { phase: 0, t: CYCLE[0].duree - k * LAVAGE, pression: 0.05 + k * 0.05, niveau: 96, position: 40 }]));
 
-function stepFiltreD(dt) {
-    const f = filtreD;
+function stepFiltre(L, dt) {
+    const f = filtres[L];
+    const k = 'ABCDE'.indexOf(L);
+    const io = FILTRES[L];
     f.t += dt;
-    if (f.t >= PHASES[f.phase].duree) { f.t = 0; f.phase = (f.phase + 1) % PHASES.length; }
-    const p = PHASES[f.phase].name;
+    // fin de filtration : attend que plus aucun autre filtre ne lave
+    const autreLavage = Object.values(filtres).some(o => o !== f && o.phase !== 0);
+    if (f.t >= CYCLE[f.phase].duree && !(f.phase === 0 && autreLavage)) { f.t = 0; f.phase = (f.phase + 1) % CYCLE.length; }
+    const p = CYCLE[f.phase].name;
     const filtration = p === 'FILTRATION';
     const air = p.includes("A L'AIR");
     const eau = p.includes('EAU') && p !== "ABAISSEMENT DU NIVEAU DE L'EAU";
@@ -62,17 +72,91 @@ function stepFiltreD(dt) {
     f.niveau += (cible - f.niveau) * Math.min(1, 0.1 * dt) + (Math.random() - 0.5) * 0.3;
     f.position += ((filtration ? 35 + f.pression * 60 : 0) - f.position) * Math.min(1, 0.2 * dt);
 
-    PHASES.forEach((ph, i) => setBit(43502, ph.bit, i === f.phase));
-    setReg(40103, f.niveau * 10);                         // LIT1D (cm x10)
-    setReg(40123, f.pression * 1000);                     // PIT1D (bar x1000)
-    setReg(41006, (100 - f.position) * 100);              // position V3D : affichée = 100 - reg/100
-    setBit(40001, 4, filtration);                         // A1D agitateur en marche
-    setBit(40060, 7, filtration);                         // EV1D injection réactifs
-    valve([40007, 15], [40007, 16], filtration);          // VM1D entrée eau brute
-    valve([40021, 15], [40021, 16], filtration);          // V3D sortie eau filtrée
-    valve([40006, 1], [40006, 2], air);                   // V4D air de lavage
-    valve([40006, 11], [40006, 12], eau);                 // V5D eau de lavage
-    valve([40007, 5], [41007, 6], !filtration);           // V6D évacuation (2ᵉ adresse 41007.6 à vérifier)
+    io.phases.forEach((a, i) => setBit(...addr(a), ORDRE[i] === p));
+    setReg(40100 + k, f.niveau * 10);                     // LIT1x (cm x10)
+    setReg(40120 + k, f.pression * 1000);                 // PIT1x (bar x1000)
+    setReg(41003 + k, (100 - f.position) * 100);          // position V3x : affichée = 100 - reg/100
+    setBit(...addr(io.a1[0]), filtration);                // A1x agitateur en marche
+    setBit(...addr(io.ev1), filtration);                  // EV1x injection réactifs
+    valve(io.vm1, filtration);                            // VM1x entrée eau brute
+    valve(io.v3, filtration);                             // V3x sortie eau filtrée
+    valve(io.v4, air);                                    // V4x air de lavage
+    valve(io.v5, eau);                                    // V5x eau de lavage
+    valve(io.v6, !filtration);                            // V6x évacuation
+}
+const stepFiltres = dt => Object.keys(filtres).forEach(L => stepFiltre(L, dt));
+
+
+
+// ---------------------------------------------------------------- station (sites 1 et 5, voir sites-automate.js)
+const station = { t: 0, fit1: 1100, tot: { 40200: [40220, 65290710], 40201: [40221, 20780638], 40202: [40222, 20911099], 40203: [40223, 4521330], 40205: [40225, 81240] }, lit4a: 1.74, lit4b: 0.62, lit2: 260 };
+const bruit = a => (Math.random() - 0.5) * a;
+/** totalisateur Lookout : mot bas (0 à 9999) + mot haut x 10000 */
+function totalise(lo, m3) {
+    const [hi] = station.tot[lo];
+    station.tot[lo][1] += m3;
+    const v = Math.floor(station.tot[lo][1]);
+    setReg(hi, Math.floor(v / 10000));
+    setReg(lo, v % 10000);
+}
+/** consignes : valeurs de départ, ensuite celles écrites depuis FUXA */
+function initConsignes() {
+    for (let f = 0; f < 5; f++) { [700, 120, 300, 60, 240, 950].forEach((v, i) => setReg(44003 + 6 * f + i, v)); } // réglages filtres
+    [[40300, 1500, 44000, 800], [40320, 500, 44001, 400], [40340, 30, 44002, 10]].forEach(([reg, max, consigne, v]) => {
+        for (let i = 0; i <= 10; i++) { setReg(reg + i, i * 10); } // palier i x 10 % -> ouverture i x 10 %
+        setReg(consigne, v);
+    });
+    for (let i = 0; i < 7; i++) { setReg(43980 + i, 100 + 50 * i); setReg(43990 + i, 10 + 5 * i); } // dosage selon NTU
+    [[40506, 5], [40507, 5], [40500, 60], [40501, 60], [40502, 240], [40503, 240]].forEach(([r, v]) => setReg(r, v));
+}
+function stepStation(dt) {
+    const st = station;
+    st.t += dt;
+    // régulation eaux brutes : FIT1 conduite Kasseb, FITC2 entrée tour, FITC3 sortie tour
+    st.fit1 = 1100 + 15 * Math.sin(st.t / 60) + bruit(4);
+    const fitc2 = 322 + 6 * Math.sin(st.t / 45) + bruit(2);
+    const fitc3 = 386 + 5 * Math.sin(st.t / 50) + bruit(2);
+    setReg(40111, st.fit1);
+    setReg(40110, 715 + bruit(3));
+    setReg(40115, fitc2 * 10);
+    setReg(40116, (fitc3 + 2) * 10);                      // affiché : reg ÷ 10 - 2
+    setReg(40118, (6.1 + bruit(0.2)) * 100);              // NTU1
+    setReg(41000, (100 - (53 + bruit(1))) * 100);         // V1 : affichée = 100 - reg/100
+    setReg(41001, (78 + bruit(1)) * 100);                 // V2
+    totalise(40200, st.fit1 * dt / 1000);
+    totalise(40201, fitc2 * dt / 1000);
+    totalise(40202, fitc3 * dt / 1000);
+    setBit(40002, 4, true);                               // P1 échantillonnage
+    // réactifs : cuves de sulfate (m3 x 1000), pompes, débits bruts (l/h x 10000 / Pot, Pot = 100)
+    st.lit4a = Math.max(0.2, st.lit4a - 0.0002 * dt);
+    st.lit4b = 0.62 + 0.02 * Math.sin(st.t / 90);
+    setReg(40108, st.lit4a * 1000);
+    setReg(40109, st.lit4b * 1000);
+    setReg(47812, (13.9 + bruit(0.3)) * 100);
+    setReg(47822, (0.06 + bruit(0.01)) * 100);
+    [[40001, 15], [40001, 16], [40002, 2], [40001, 13], [40001, 14]].forEach(([r, b]) => setBit(r, b, true)); // P4 PD1A PD2A A2A A2B
+    [[40002, 1], [40002, 3]].forEach(([r, b]) => setBit(r, b, false)); // PD1B PD2B en secours
+    // réservoirs, eaux traitées, lavage (écrans 0 et 4)
+    const fit4 = 392 + 4 * Math.sin(st.t / 70) + bruit(2);
+    const fitc7 = 0.06 + bruit(0.01);
+    st.lit2 = 260 + 40 * Math.sin(st.t / 300);
+    setReg(40105, st.lit2 * 10);                          // LIT2 (m3 x10)
+    setReg(40106, (18 + 2 * Math.sin(st.t / 200)) * 10);  // LIT3A
+    setReg(40107, (14 + 2 * Math.cos(st.t / 200)) * 10);  // LIT3B
+    setReg(40112, fit4 * 10);
+    setReg(40113, 0);                                     // FIT5 : pas de lavage pompes simulé
+    setReg(40114, 0);                                     // FIT6 air de lavage
+    setReg(40117, fitc7 * 100);
+    setReg(40119, (1 + bruit(0.05)) * 100);               // NTU2
+    setReg(41002, (12 + bruit(1)) * 100);                 // V7
+    totalise(40203, fit4 * dt / 1000);
+    totalise(40205, Math.max(0, fitc7) * dt / 1000);
+    setBit(40001, 12, true);                              // P2 échantillonnage
+    setBit(40030, 6, st.lit2 > 290);                      // LSH1
+    setBit(40030, 1, st.lit2 < 100); setBit(40031, 7, st.lit2 < 50); // LAL1 LALL1
+    for (const [lit, lal, lall, lah] of [[st.lit4a, [40030, 2], [40031, 8], [40031, 3]], [st.lit4b, [40030, 3], [40031, 9], [40031, 4]]]) {
+        setBit(...lal, lit < 1); setBit(...lall, lit < 0.5); setBit(...lah, lit > 5.5);
+    }
 }
 
 // ---------------------------------------------------------------- serveur Modbus TCP
@@ -89,8 +173,10 @@ function start(port) {
     const server = new ModbusRTU.ServerTCP(vector, { host: '0.0.0.0', port, unitID: 1 });
     server.on('socketError', err => console.error('socket', err.message));
     let last = Date.now();
-    stepFiltreD(0);
-    setInterval(() => { const now = Date.now(); stepFiltreD((now - last) / 1000); last = now; }, 1000);
+    stepFiltres(0);
+    initConsignes();
+    stepStation(0);
+    setInterval(() => { const now = Date.now(); stepFiltres((now - last) / 1000); stepStation((now - last) / 1000); last = now; }, 1000);
     console.log(`simulateur automate : Modbus TCP sur le port ${port} (unit 1)`);
     return server;
 }
@@ -187,7 +273,7 @@ function startRtu(port) {
     return server;
 }
 
-module.exports = { start, startRtu, rtuAnswer, crc16, getReg, getBit, setReg, setBit, stepFiltreD, filtreD, PHASES };
+module.exports = { start, startRtu, rtuAnswer, crc16, getReg, getBit, setReg, setBit, stepFiltres, filtres, CYCLE, stepStation, station };
 
 if (require.main === module) {
     start(parseInt(process.argv[2], 10) || 5020);
