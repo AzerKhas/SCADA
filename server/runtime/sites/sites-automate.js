@@ -508,6 +508,12 @@ function patch(p, siteName) {
             id: val, type: 'svg-ext-value', name: `Filtre ${f} - colmatage valeur`, label: 'Value', hide: false, lock: false,
             property: { events: lien(), actions: [], variableId: pit, variableSrc: 'automate', ranges: [{ type: 1, min: 0, max: 0, text: 'bar', fractionDigits: '2' }] }
         };
+        // filtre en lavage (ETAT = 1) : cadre orange clignotant par-dessus la carte, jusqu'à la fin du lavage
+        const lav = id('lavage');
+        svgF += g(lav, ' - lavage clignotant', 'svg-ext-shapes-objet', [`<rect x="${x}" y="236" width="96" height="74.2" rx="3" fill="none" stroke="none" stroke-width="3"/>`])
+            .replace('type="svg-ext-shapes-objet">', 'type="svg-ext-shapes-objet" fill="none" stroke="none">'); // fin du clignotement : FUXA remet le fill du groupe
+        item(lav, 'lavage clignotant', 'svg-ext-shapes-objet', 'Shapes', { events: lien(), actions: [{ variableId: ids[`ETAT_F${f}`], variableSrc: fuxa.id, bitmask: 0, range: { min: 1, max: 1 }, type: 'blink',
+            options: { strokeA: ETAT_BORD[1], strokeB: ETAT_BORD[1], fillA: 'rgba(251,146,60,0.35)', fillB: 'none', interval: 500 } }] });
         const end = v.svgcontent.lastIndexOf('</g>');
         v.svgcontent = v.svgcontent.slice(0, end) + svgF + '\n ' + v.svgcontent.slice(end);
     }
@@ -522,7 +528,7 @@ function patch(p, siteName) {
         const key = label.toLowerCase();
         for (const name of names) {
             const id = `SHE_alarm_${key}_${++n}`;
-            frames += `\n  <g data-name="${label} - défaut ${name}" id="${id}" type="svg-ext-shapes-objet">` +
+            frames += `\n  <g data-name="${label} - défaut ${name}" id="${id}" type="svg-ext-shapes-objet" fill="none" stroke="none">` +
                 `\n   <rect id="svg_alarm_${key}_${n}" x="${x}" y="${y}" width="${w}" height="${h}" rx="6" ry="6" fill="none" stroke="none" stroke-width="3"/>` +
                 '\n  </g>';
             v.items[id] = {

@@ -229,7 +229,7 @@ function patch(p, L) {
         const key = `${eq.toLowerCase()}${L.toLowerCase()}`;
         for (const name of names) {
             const id = `SHE_alarm_${key}_${++n}`;
-            frames += `\n  <g data-name="${eq}${L} - défaut ${name}" id="${id}" type="svg-ext-shapes-objet">` +
+            frames += `\n  <g data-name="${eq}${L} - défaut ${name}" id="${id}" type="svg-ext-shapes-objet" fill="none" stroke="none">` +
                 `\n   <rect id="svg_alarm_${key}_${n}" x="${x}" y="${y}" width="${w}" height="${h}" rx="6" ry="6" fill="none" stroke="none" stroke-width="3"/>` +
                 '\n  </g>';
             v.items[id] = {
