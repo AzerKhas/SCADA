@@ -102,7 +102,8 @@ function afficheurs(v, nomTag, facteur) {
             .find(t => dedans([[num(t, 'x'), num(t, 'y'), num(t, 'width'), num(t, 'height')]], tx, ty - fs0 / 3));
         const tag = nomTag(it.property.variableId) || '';
         const c = couleur(tag);
-        const fs = fs0 >= 18 ? fs0 : Math.min(24, Math.round(fs0 * facteur)); // déjà grandes (réglages) : couleur seulement
+        // phase du filtre en clair : jusqu'à 34 caractères (« LAVAGE A L'AIR + PETIT DEBIT D'EAU »), 11 pour tenir dans la case
+        const fs = /^ETAT/.test(tag) ? 11 : fs0 >= 18 ? fs0 : Math.min(24, Math.round(fs0 * facteur)); // déjà grandes (réglages) : couleur seulement
         const car = /_TOT/.test(tag) ? 9 : /^ETAT/.test(tag) ? 22 : 6;
         let cy = ty - fs0 * 0.35;
         let neuf = '';

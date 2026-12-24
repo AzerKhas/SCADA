@@ -134,6 +134,12 @@ function filterTags(L) {
         scale: { mode: 'expression', readExpression: `(function (v) { var p = [${list}]; for (var i = p.length - 1; i >= 0; i--) { if ((v >>> p[i][0]) & 1) { return p[i][1]; } } return 'ARRET'; })(this)` },
         description: `Phase du filtre ${L} (bits ${f.phases[0]} à ${f.phases[6]})`
     });
+    // même phase en numéro (1 à 7 dans l'ordre de PHASES, 0 = arrêt) : couleur de la phase en clair
+    out.push({
+        name: `PHASE_FILTRE_${L}`, reg: first, type: two ? 'UInt32' : 'UInt16',
+        scale: { mode: 'expression', readExpression: `(function (v) { var p = [${bits.map(b => (b.reg - first ? 0 : two ? 16 : 0) + b.bit - 1).join(',')}]; for (var i = p.length - 1; i >= 0; i--) { if ((v >>> p[i]) & 1) { return i + 1; } } return 0; })(this)` },
+        description: `Numéro de la phase du filtre ${L} : 1 abaissement à 7 filtration, 0 arrêt (bits ${f.phases[0]} à ${f.phases[6]})`
+    });
     return out;
 }
 
