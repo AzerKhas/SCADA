@@ -18,7 +18,7 @@ const { frameAlarms } = require('./filtres-automate');
 const BACKUP = path.join(__dirname, '../../_appdata/backup-palette');
 // couleurs de la démo : dégradé clair / moyen / foncé, puis détail (afficheur de l'actionneur)
 const ETATS = [
-    ['MARCHE', 'Marche', ['#a7f3c1', '#22a45e', '#08723e'], '#d8ffe5'],
+    ['MARCHE', 'Marche', ['#3aa66a', '#0d6b37', '#053b1d'], '#bdf5cf'], // vert foncé (demande du 24/12) : bien distinct du bleu de loin
     ['ARRET', 'Arrêt', ['#b8e5ff', '#2788d4', '#14518e'], '#e4f6ff'],
     ['DEFAUT', 'Défaut', ['#e1e5ea', '#929eaa', '#56616d'], '#414b56'] // au-dessus : seule visible avant la 1ʳᵉ valeur
 ];
