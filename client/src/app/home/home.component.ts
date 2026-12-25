@@ -14,7 +14,7 @@ import { HmiService, ScriptOpenCard, ScriptSetView } from '../_services/hmi.serv
 import { ProjectService } from '../_services/project.service';
 import { AuthService } from '../_services/auth.service';
 import { GaugesManager } from '../gauges/gauges.component';
-import { Hmi, View, ViewType, NaviModeType, NotificationModeType, ZoomModeType, HeaderSettings, LinkType, HeaderItem, Variable, GaugeStatus, GaugeSettings, GaugeEventType, LoginOverlayColorType, GaugeEvent } from '../_models/hmi';
+import { Hmi, View, ViewType, NaviModeType, NotificationModeType, ZoomModeType, HeaderSettings, LinkType, HeaderItem, Variable, GaugeStatus, GaugeSettings, GaugeEventType, LoginOverlayColorType, GaugeEvent, NaviItem } from '../_models/hmi';
 import { LoginComponent } from '../login/login.component';
 import { AlarmViewComponent } from '../alarms/alarm-view/alarm-view.component';
 import { Utils } from '../_helpers/utils';
@@ -207,6 +207,44 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
         });
     }
 
+    /**
+     * custom-SCADA: last page seen, kept for each site (address /site/<name>/home) and for the main project,
+     * in the browser (localStorage of the main address, shared by all the sites)
+     */
+    private lastViewKey(): string {
+        const base = window.location.pathname.replace(/\/home(\/.*)?$/, '').replace(/\/$/, '');
+        return `fuxa-last-view:${base || '/'}`;
+    }
+
+    private saveLastView(viewId: string) {
+        try {
+            // a page shown in a frame (preview of the editor, page of FUXA) is not the page seen by the user
+            if (viewId && window.self === window.top) {
+                localStorage.setItem(this.lastViewKey(), viewId);
+            }
+        } catch (err) {
+            // private mode of the browser
+        }
+    }
+
+    private readLastView(): string {
+        try {
+            return localStorage.getItem(this.lastViewKey());
+        } catch (err) {
+            return null;
+        }
+    }
+
+    /** custom-SCADA: tabs shown above the page: the page and its sub-pages, when its menu entry shows them as tabs */
+    get subTabs(): NaviItem[] {
+        const viewId = this.homeView?.id;
+        const parent = (this.hmi?.layout?.navigation?.items || []).find(item => item.view === viewId || item.children?.some(c => c.view === viewId));
+        if (!parent || parent.subMode !== 'tabs' || !parent.children?.length) {
+            return [];
+        }
+        return [parent].concat(parent.children).filter(item => item.view && this.projectService.getViewFromId(item.view));
+    }
+
     async onGoToPage(viewId: string, force: boolean = false, options: any = {}) {
         if (viewId === this.viewAsAlarms) {
             this.onAlarmsShowMode('expand');
@@ -218,6 +256,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
             this.changeDetector.detectChanges();
             if (view) {
                 this.homeView = view;
+                this.saveLastView(view.id);
                 this.changeDetector.detectChanges();
                 this.setBackground();
                 if (this.homeView.type !== this.cardViewType && this.homeView.type !== this.mapsViewType) {
@@ -425,11 +464,16 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
                 }
             }
             let startView = this.hmi.views.find(x => x.name === this.route.snapshot.queryParamMap.get('viewName')?.trim());
+            // custom-SCADA: without a page in the address, the last page seen (for each site)
+            const lastView = this.hmi.views.find(x => x.id === this.readLastView());
             if (startView) {
                 viewToShow = startView;
+            } else if (lastView) {
+                viewToShow = lastView;
             }
             viewToShow = await this.projectService.ensureViewLoaded(viewToShow.id);
             this.homeView = viewToShow;
+            this.saveLastView(viewToShow.id);
             this.setBackground();
             // check sidenav
             this.showSidenav = null;

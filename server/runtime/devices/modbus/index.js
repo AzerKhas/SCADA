@@ -17,6 +17,7 @@ function MODBUSclient(_data, _logger, _events, _runtime) {
     var logger = _logger;
     var client = new ModbusRTU();       // Client Modbus (Master)
     var working = false;                // Working flag to manage overloading polling and connection
+    var exploring = false;              // custom-SCADA: explorer reading, the polling waits (no overload close)
     var events = _events;               // Events to commit change to runtime
     var lastStatus = '';                // Last Device status
     var varsValue = [];                 // Signale to send to frontend { id, type, value }
@@ -111,6 +112,39 @@ function MODBUSclient(_data, _logger, _events, _runtime) {
     }
 
     /**
+     * custom-SCADA: explore the slave (read a block, scan a range) with the open connection, between two pollings
+     */
+    this.browse = async function (node) {
+        if (!node || !node.modbusExplore) {
+            throw new Error('Browse not supported!');
+        }
+        if (!client.isOpen) {
+            throw new Error(`'${data.name}' non connecté : activer le device et vérifier la connexion`);
+        }
+        for (let i = 0; i < 50 && (working || exploring); i++) {
+            await delay(100);
+        }
+        if (working || exploring) {
+            throw new Error(`'${data.name}' occupé, réessayer`);
+        }
+        exploring = true;
+        working = true;
+        const timeout = client.getTimeout();
+        // on a slow serial line the longest answer (125 registers = 255 bytes) needs more than the polling timeout
+        const baudrate = parseInt(data.property.baudrate, 10);
+        if (type === ModbusTypes.RTU && baudrate > 0) {
+            client.setTimeout(Math.max(timeout || 0, Math.ceil(255 * 11 * 1000 / baudrate) + 1000));
+        }
+        try {
+            return await require('./explorer').browse(client, node);
+        } finally {
+            client.setTimeout(timeout);
+            working = false;
+            exploring = false;
+        }
+    }
+
+    /**
      * Read values in polling mode
      * Update the tags values list, save in DAQ if value changed or in interval and emit values to clients
      */
@@ -143,6 +177,9 @@ function MODBUSclient(_data, _logger, _events, _runtime) {
         }
     }
     this._polling = async function () {
+        if (exploring) {
+            return;
+        }
         if (_checkWorking(true)) {
             var readVarsfnc = [];
             if (!data.property.options) {

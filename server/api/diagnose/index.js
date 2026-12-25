@@ -28,6 +28,31 @@ module.exports = {
         });
 
         /**
+         * custom-SCADA: GET serial ports of the server (COM1, /dev/ttyUSB0...) for the Modbus RTU connection
+         */
+        diagnoseApp.get('/api/serialports', secureFnc, async function (req, res) {
+            const permission = checkGroupsFnc(req);
+            if (res.statusCode === 403) {
+                runtime.logger.error("api get serialports: Tocken Expired");
+            } else if (!authJwt.haveAdminPermission(permission)) {
+                res.status(401).json({ error: "unauthorized_error", message: "Unauthorized!" });
+                runtime.logger.error("api get serialports: Unauthorized!");
+            } else {
+                try {
+                    // serialport comes with the Modbus plugin (modbus-serial)
+                    let lib = null;
+                    try { lib = require('serialport'); } catch { lib = runtime.plugins.manager.require('serialport'); }
+                    const SerialPort = lib.SerialPort || lib;
+                    const ports = await SerialPort.list();
+                    res.json(ports.map(p => ({ path: p.path, manufacturer: p.manufacturer || '', friendlyName: p.friendlyName || '' })));
+                } catch (err) {
+                    res.status(400).json({ error: "serialport_unavailable", message: 'Installer le plugin Modbus (Paramètres > Plugins). ' + (err.message || err) });
+                    runtime.logger.error("api get serialports: " + (err.message || err));
+                }
+            }
+        });
+
+        /**
          * GET Server logs folder content
          */
         diagnoseApp.get('/api/logsdir', secureFnc, function (req, res) {
