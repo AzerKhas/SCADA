@@ -258,11 +258,10 @@ export class EditorSitesListComponent implements OnInit, OnChanges {
         this.http.get(`${EndPointApi.getURL()}/api/sites/${encodeURIComponent(site.name)}/export`, { responseType: 'blob' }).subscribe({
             next: blob => {
                 site.busy = false;
-                const date = new Date();
-                const pad = (n: number) => String(n).padStart(2, '0');
                 const a = document.createElement('a');
                 a.href = URL.createObjectURL(blob);
-                a.download = `Site_${site.name}_${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}.zip`;
+                // the import takes the site name from the file name
+                a.download = `${site.name}.zip`;
                 document.body.appendChild(a);
                 a.click();
                 setTimeout(() => {
@@ -287,8 +286,8 @@ export class EditorSitesListComponent implements OnInit, OnChanges {
             if (!file) {
                 return;
             }
-            // Site_<name>_<date>.zip -> <name>
-            let name = file.name.replace(/\.zip$/i, '').replace(/^Site_/, '').replace(/_\d{8}$/, '').replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 40);
+            // <name>.zip, old Site_<name>_<date>.zip, and copies renamed by the browser or WhatsApp ("<name> (1).zip") -> <name>
+            let name = file.name.replace(/\.zip$/i, '').replace(/\s*[(\[]\d+[)\]]$/, '').trim().replace(/^Site_/i, '').replace(/_\d{8}$/, '').replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 40);
             const names = this.sites.map(s => s.name.toLowerCase());
             if (names.includes(name.toLowerCase())) {
                 let i = 2;
